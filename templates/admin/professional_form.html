@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <title>Admin - {{ 'Editar' if profissional_id else 'Novo' }} Profissional</title>
+</head>
+<body class="bg-gray-100">
+    {% set page_title = 'Admin Panel - ' ~ ('Editar' if profissional_id else 'Novo') ~ ' Profissional' %}
+{% include 'admin/_header.html' %}
+
+    <main class="p-4 max-w-md mx-auto">
+        <div class="bg-white p-6 rounded shadow">
+            <h2 class="text-2xl font-bold mb-4" id="form-title">
+                {% if profissional_id %}Editar Profissional{% else %}Novo Profissional{% endif %}
+            </h2>
+            <form id="profissional-form">
+                <input type="hidden" id="profissional-id" value="{{ profissional_id or '' }}">
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-2">Nome *</label>
+                    <input type="text" id="nome" required class="w-full border rounded px-3 py-2">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-2">Especialidade *</label>
+                    <input type="text" id="especialidade" required class="w-full border rounded px-3 py-2">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-2">Email</label>
+                    <input type="email" id="email" class="w-full border rounded px-3 py-2">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-2">Telefone</label>
+                    <input type="text" id="telefone" class="w-full border rounded px-3 py-2">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-2">Intervalo entre atendimentos (min)</label>
+                    <input type="number" id="intervalo" min="0" step="5" value="15" class="w-full border rounded px-3 py-2">
+                </div>
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-2">Ativo</label>
+                    <select id="ativo" class="w-full border rounded px-3 py-2">
+                        <option value="1">Sim</option>
+                        <option value="0">Não</option>
+                    </select>
+                </div>
+                {% if not profissional_id %}
+                <div class="mb-4">
+                    <label class="block text-gray-700 mb-2">Senha *</label>
+                    <input type="password" id="senha" required class="w-full border rounded px-3 py-2">
+                </div>
+
+                <div class="mb-4 border-t pt-4">
+                    <label class="block text-gray-700 mb-2 font-bold">Jornada de Trabalho *</label>
+                    <p class="text-xs text-gray-500 mb-2">Marque os dias e defina os horários. Sem jornada, a profissional não recebe agendamentos.</p>
+                    <div class="space-y-2" id="jornada-container">
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="dia-0" class="jornada-dia" data-dia="0" checked>
+                            <label for="dia-0" class="w-20 text-sm">Segunda</label>
+                            <input type="time" id="inicio-0" class="jornada-inicio border rounded px-2 py-1 text-sm" value="09:00">
+                            <span class="text-sm">às</span>
+                            <input type="time" id="fim-0" class="jornada-fim border rounded px-2 py-1 text-sm" value="18:00">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="dia-1" class="jornada-dia" data-dia="1" checked>
+                            <label for="dia-1" class="w-20 text-sm">Terça</label>
+                            <input type="time" id="inicio-1" class="jornada-inicio border rounded px-2 py-1 text-sm" value="09:00">
+                            <span class="text-sm">às</span>
+                            <input type="time" id="fim-1" class="jornada-fim border rounded px-2 py-1 text-sm" value="18:00">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="dia-2" class="jornada-dia" data-dia="2" checked>
+                            <label for="dia-2" class="w-20 text-sm">Quarta</label>
+                            <input type="time" id="inicio-2" class="jornada-inicio border rounded px-2 py-1 text-sm" value="09:00">
+                            <span class="text-sm">às</span>
+                            <input type="time" id="fim-2" class="jornada-fim border rounded px-2 py-1 text-sm" value="18:00">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="dia-3" class="jornada-dia" data-dia="3" checked>
+                            <label for="dia-3" class="w-20 text-sm">Quinta</label>
+                            <input type="time" id="inicio-3" class="jornada-inicio border rounded px-2 py-1 text-sm" value="09:00">
+                            <span class="text-sm">às</span>
+                            <input type="time" id="fim-3" class="jornada-fim border rounded px-2 py-1 text-sm" value="18:00">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="dia-4" class="jornada-dia" data-dia="4" checked>
+                            <label for="dia-4" class="w-20 text-sm">Sexta</label>
+                            <input type="time" id="inicio-4" class="jornada-inicio border rounded px-2 py-1 text-sm" value="09:00">
+                            <span class="text-sm">às</span>
+                            <input type="time" id="fim-4" class="jornada-fim border rounded px-2 py-1 text-sm" value="18:00">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="dia-5" class="jornada-dia" data-dia="5">
+                            <label for="dia-5" class="w-20 text-sm">Sábado</label>
+                            <input type="time" id="inicio-5" class="jornada-inicio border rounded px-2 py-1 text-sm" value="09:00">
+                            <span class="text-sm">às</span>
+                            <input type="time" id="fim-5" class="jornada-fim border rounded px-2 py-1 text-sm" value="13:00">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="dia-6" class="jornada-dia" data-dia="6">
+                            <label for="dia-6" class="w-20 text-sm">Domingo</label>
+                            <input type="time" id="inicio-6" class="jornada-inicio border rounded px-2 py-1 text-sm" value="09:00">
+                            <span class="text-sm">às</span>
+                            <input type="time" id="fim-6" class="jornada-fim border rounded px-2 py-1 text-sm" value="13:00">
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+                <button type="submit" class="w-full bg-blue-500 text-white py-2 rounded hover:bg-blue-600">
+                    {{ 'Salvar' if profissional_id else 'Criar' }}
+                </button>
+            </form>
+        </div>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/admin/admin.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/admin/professional_form.js') }}"></script>
+</body>
+</html>

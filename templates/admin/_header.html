@@ -1,0 +1,13 @@
+<nav class="bg-white shadow p-4 flex justify-between items-center">
+    <h1 class="text-xl font-bold">{{ page_title | default('Admin Panel') }}</h1>
+    <div>
+        {% set current = request.path %}
+        <a href="/admin/dashboard" class="{{ 'bg-blue-500' if current.startswith('/admin/dashboard') else 'bg-gray-500' }} text-white px-4 py-2 rounded hover:bg-blue-600 mr-2">Dashboard</a>
+        <a href="/admin/clients" class="{{ 'bg-blue-500' if current.startswith('/admin/clients') else 'bg-gray-500' }} text-white px-4 py-2 rounded hover:bg-blue-600 mr-2">Clientes</a>
+        <a href="/admin/professionals" class="{{ 'bg-blue-500' if current.startswith('/admin/professionals') else 'bg-gray-500' }} text-white px-4 py-2 rounded hover:bg-blue-600 mr-2">Profissionais</a>
+        <a href="/admin/services" class="{{ 'bg-blue-500' if current.startswith('/admin/services') else 'bg-gray-500' }} text-white px-4 py-2 rounded hover:bg-blue-600 mr-2">Serviços</a>
+        <a href="/admin/blocks" class="{{ 'bg-blue-500' if current.startswith('/admin/blocks') else 'bg-gray-500' }} text-white px-4 py-2 rounded hover:bg-blue-600 mr-2">Bloqueios</a>
+        <a href="/admin/appointments" class="{{ 'bg-blue-500' if current.startswith('/admin/appointments') else 'bg-gray-500' }} text-white px-4 py-2 rounded hover:bg-blue-600 mr-2">Agendamentos</a>
+        <button onclick="logout()" class="bg-red-500 text-white px-4 py-2 rounded hover:bg-red-600">Logout</button>
+    </div>
+</nav>

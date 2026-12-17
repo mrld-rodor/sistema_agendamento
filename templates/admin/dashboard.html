@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <title>Admin Dashboard</title>
+</head>
+<body class="bg-gray-100">
+    <!-- Navbar superior com links para as seções admin -->
+    {% set page_title = 'Admin Panel' %}
+{% include 'admin/_header.html' %}
+
+    <!-- Conteúdo principal -->
+    <main class="p-4">
+        <h2 class="text-2xl font-bold mb-6">Dashboard Overview</h2>
+
+        <!-- Grid de cards -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <!-- Card: Agendamentos hoje -->
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold text-gray-700">Agendamentos Hoje</h3>
+                <p id="todayAppointments" class="text-3xl font-bold text-blue-600">-</p>
+            </div>
+            <!-- Card: Agendamentos no mês -->
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold text-gray-700">Agendamentos no Mês</h3>
+                <p id="monthAppointments" class="text-3xl font-bold text-green-600">-</p>
+            </div>
+            <!-- Card: Total de Clientes -->
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold text-gray-700">Total de Clientes</h3>
+                <p id="totalClients" class="text-3xl font-bold text-purple-600">-</p>
+            </div>
+            <!-- Card: Profissionais Ativos -->
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold text-gray-700">Profissionais Ativos</h3>
+                <p id="activeProfessionals" class="text-3xl font-bold text-orange-600">-</p>
+            </div>
+            <!-- Card: Serviços Ativos -->
+            <div class="bg-white p-6 rounded-lg shadow">
+                <h3 class="text-lg font-semibold text-gray-700">Serviços Ativos</h3>
+                <p id="activeServices" class="text-3xl font-bold text-red-600">-</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Scripts -->
+    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/admin/admin.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/admin/dashboard.js') }}"></script>
+</body>
+</html>

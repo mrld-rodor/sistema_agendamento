@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <title>Admin - Bloqueios</title>
+</head>
+<body class="bg-gray-100">
+    <!-- Navbar -->
+    {% set page_title = 'Admin Panel - Bloqueios' %}
+{% include 'admin/_header.html' %}
+
+    <!-- Conteúdo principal -->
+    <main class="p-4">
+        <h2 class="text-2xl font-bold mb-4">Gerenciar Bloqueios</h2>
+
+        <!-- Seleção de profissional -->
+        <div class="bg-white p-4 rounded shadow mb-4">
+            <label class="block text-gray-700 mb-2">Profissional</label>
+            <select id="profissionalSelect" class="w-full md:w-1/2 border rounded px-3 py-2">
+                <option value="">Carregando...</option>
+            </select>
+        </div>
+
+        <!-- Lista de bloqueios -->
+        <div id="blocksContainer" class="bg-white p-4 rounded shadow">
+            <p class="text-gray-500">Selecione um profissional para ver os bloqueios.</p>
+        </div>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/admin/admin.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/admin/blocks.js') }}"></script>
+</body>
+</html>
