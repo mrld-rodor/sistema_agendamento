@@ -1,27 +1,34 @@
-from flask import Flask, jsonify, render_template, request
-from dao.client_dao import ClienteDAO
-from dao.professional_dao import ProfissionalDAO
-from dao.service_dao import ServicoDAO
+from flask import Flask, render_template
 from routes.clients_routes import clientes_bp
 from routes.professionals_routes import profissionais_bp
 from routes.services_routes import servicos_bp
 from routes.scheduling_routes import agendamentos_bp
 from routes.admin_routes import admin_bp
 from routes.blocked_routes import bloqueios_bp
-from flask_jwt_extended import JWTManager, jwt_required
 from routes.auth_routes import auth_bp
-import os
+from flask_jwt_extended import JWTManager
 
-from utils.decorators import admin_required
+from utils.app_config import (
+    get_jwt_secret,
+    get_jwt_access_token_expires,
+    is_debug,
+)
+from utils.error_handlers import (
+    register_error_handlers,
+    register_jwt_handlers,
+)
 
 
 app = Flask(__name__)
-app.json.ensure_ascii = False  # Permitir caracteres Unicode no JSON
+app.json.ensure_ascii = False
 
-app.config['JWT_SECRET_KEY'] = os.getenv('JWT_SECRET_KEY', 'dev-nao-use-em-producao-1234567890')  # Chave secreta para JWT
+app.config['JWT_SECRET_KEY'] = get_jwt_secret()
+app.config['JWT_ACCESS_TOKEN_EXPIRES'] = get_jwt_access_token_expires()
 jwt = JWTManager(app)
 
-# Registro dos blueprints da API
+register_error_handlers(app)
+register_jwt_handlers(jwt)
+
 app.register_blueprint(clientes_bp, url_prefix="/clientes")
 app.register_blueprint(profissionais_bp, url_prefix="/profissionais")
 app.register_blueprint(servicos_bp, url_prefix="/servicos")
@@ -128,4 +135,4 @@ def admin_blocks():
 
 
 if __name__ == "__main__":
-    app.run(debug=True, threaded=True)
+    app.run(debug=is_debug(), threaded=True)
