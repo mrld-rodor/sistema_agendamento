@@ -8,9 +8,19 @@ from dao.blocked_dao import BloqueioDAO
 from dao.scheduling_dao import AgendamentoDAO
 from services.horarios_livres_services import HorariosLivresService
 from dao.service_dao import ServicoDAO
-from datetime import datetime
+from utils.db import db_cursor
+from validators import (
+    ValidationError,
+    require_json_object,
+    validate_required,
+    validate_int,
+    validate_datetime,
+    validate_date,
+    validate_positive_number,
+)
 
 agendamentos_bp = Blueprint("agendamentos", __name__)
+
 
 @agendamentos_bp.route('', methods=['POST'])
 @jwt_required()
@@ -21,56 +31,58 @@ def criar_agendamento():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        data = request.get_json()
-        campos = ['cliente_id', 'profissional_id', 'servico_id', 'data_hora']
-        for campo in campos:
-            if campo not in data:
-                return jsonify({'erro': f'O campo "{campo}" é obrigatório'}), 400
+        data = request.get_json(silent=True)
+        require_json_object(data)
+        validate_required(data, ['cliente_id', 'profissional_id', 'servico_id', 'data_hora'])
+        cliente_id = validate_int(data['cliente_id'], 'cliente_id', min=1)
+        profissional_id = validate_int(data['profissional_id'], 'profissional_id', min=1)
+        servico_id = validate_int(data['servico_id'], 'servico_id', min=1)
+        data_hora = validate_datetime(data['data_hora'], 'data_hora')
 
-        # Verifica permissão: admin pode criar para qualquer cliente; cliente só para si mesmo
         if usuario['tipo'] == 'admin':
-            pass  # autorizado
-        elif usuario['tipo'] == 'cliente' and data['cliente_id'] == usuario.get('cliente_id'):
-            pass  # autorizado
+            pass
+        elif usuario['tipo'] == 'cliente' and cliente_id == usuario.get('cliente_id'):
+            pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        # Converte data_hora
-        try:
-            data_hora = datetime.fromisoformat(data['data_hora'])
-        except ValueError:
-            try:
-                data_hora = datetime.strptime(data['data_hora'], '%Y-%m-%d %H:%M:%S')
-            except ValueError:
-                return jsonify({'erro': 'Formato de data/hora inválido'}), 400
-
-        # Busca serviço para duração
-        servico = ServicoDAO.buscar_por_id(data['servico_id'])
+        servico = ServicoDAO.buscar_por_id(servico_id)
         if not servico:
             return jsonify({'erro': 'Serviço não encontrado'}), 404
 
-        # Verifica disponibilidade
-        disponivel = HorariosLivresService.verificar_disponibilidade(
-            profissional_id=data['profissional_id'],
-            data_hora_inicio=data_hora,
-            duracao_minutos=servico['duracao_minutos']
-        )
-        if not disponivel:
-            return jsonify({'erro': 'Horário indisponível'}), 409
+        # C3: FOR UPDATE serializa bookings concorrentes para o mesmo profissional
+        with db_cursor() as (conn, cur):
+            cur.execute(
+                "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
+                (profissional_id,),
+            )
+            if not cur.fetchone():
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
 
-        agendamento_id = AgendamentoDAO.criar(
-            cliente_id=data['cliente_id'],
-            profissional_id=data['profissional_id'],
-            servico_id=data['servico_id'],
-            data_hora=data_hora
-        )
+            disponivel = HorariosLivresService.verificar_disponibilidade(
+                profissional_id=profissional_id,
+                data_hora_inicio=data_hora,
+                duracao_minutos=servico['duracao_minutos'],
+            )
+            if not disponivel:
+                return jsonify({'erro': 'Horário indisponível'}), 409
+
+            agendamento_id = AgendamentoDAO.criar(
+                cliente_id=cliente_id,
+                profissional_id=profissional_id,
+                servico_id=servico_id,
+                data_hora=data_hora,
+                conn=conn,
+            )
+
         return jsonify({'id': agendamento_id, 'mensagem': 'Agendamento criado com sucesso'}), 201
+    except ValidationError:
+        raise
     except Exception as e:
         logger.error(f"Erro em POST /agendamentos: {str(e)}")
         return jsonify({'erro': 'Erro interno no servidor'}), 500
 
 
-# Rota de listagem por profissional/data – agora autenticada
 @agendamentos_bp.route("", methods=["GET"])
 @jwt_required()
 def listar_agendamentos():
@@ -80,27 +92,29 @@ def listar_agendamentos():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        profissional_id = request.args.get("profissional_id")
-        data = request.args.get("data")
-
-        if not profissional_id or not data:
+        profissional_id_raw = request.args.get("profissional_id")
+        data_raw = request.args.get("data")
+        if not profissional_id_raw or not data_raw:
             return jsonify({"erro": "Informe profissional_id e data (YYYY-MM-DD)"}), 400
 
-        # Verifica permissão: admin pode ver qualquer, profissional só seus
+        profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
+        data_obj = validate_date(data_raw, 'data')
+
         if usuario['tipo'] == 'admin':
             pass
-        elif usuario['tipo'] == 'profissional' and int(profissional_id) == usuario.get('profissional_id'):
+        elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        agendamentos = AgendamentoDAO.listar_por_profissional_e_data(profissional_id, data)
+        agendamentos = AgendamentoDAO.listar_por_profissional_e_data(profissional_id, data_obj)
         return jsonify(agendamentos), 200
+    except ValidationError:
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao listar agendamentos: {str(e)}"}), 500
 
 
-# Rota agenda semanal – autenticada
 @agendamentos_bp.route("/semana", methods=["GET"])
 @jwt_required()
 def agenda_semanal():
@@ -110,26 +124,29 @@ def agenda_semanal():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        profissional_id = request.args.get("profissional_id")
-        data_inicio = request.args.get("data_inicio")
-
-        if not profissional_id or not data_inicio:
+        profissional_id_raw = request.args.get("profissional_id")
+        data_inicio_raw = request.args.get("data_inicio")
+        if not profissional_id_raw or not data_inicio_raw:
             return jsonify({"erro": "Informe profissional_id e data_inicio (YYYY-MM-DD)"}), 400
+
+        profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
+        data_inicio = validate_date(data_inicio_raw, 'data_inicio')
 
         if usuario['tipo'] == 'admin':
             pass
-        elif usuario['tipo'] == 'profissional' and int(profissional_id) == usuario.get('profissional_id'):
+        elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
         agendamentos = AgendamentoDAO.listar_semana(profissional_id, data_inicio)
         return jsonify(agendamentos), 200
+    except ValidationError:
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao listar agenda semanal: {str(e)}"}), 500
 
 
-# Rota calendário mensal – autenticada
 @agendamentos_bp.route("/mes", methods=["GET"])
 @jwt_required()
 def calendario_mes():
@@ -139,27 +156,31 @@ def calendario_mes():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        profissional_id = request.args.get("profissional_id")
-        ano = request.args.get("ano")
-        mes = request.args.get("mes")
-
-        if not profissional_id or not ano or not mes:
+        profissional_id_raw = request.args.get("profissional_id")
+        ano_raw = request.args.get("ano")
+        mes_raw = request.args.get("mes")
+        if not profissional_id_raw or not ano_raw or not mes_raw:
             return jsonify({"erro": "Informe profissional_id, ano e mes"}), 400
+
+        profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
+        ano = validate_int(ano_raw, 'ano', min=1900, max=2100)
+        mes = validate_int(mes_raw, 'mes', min=1, max=12)
 
         if usuario['tipo'] == 'admin':
             pass
-        elif usuario['tipo'] == 'profissional' and int(profissional_id) == usuario.get('profissional_id'):
+        elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
         calendario = AgendamentoDAO.calendario_mensal(profissional_id, ano, mes)
         return jsonify(calendario), 200
+    except ValidationError:
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao gerar calendário mensal: {str(e)}"}), 500
 
 
-# Rota calendário completo – autenticada
 @agendamentos_bp.route("/mes-completo", methods=["GET"])
 @jwt_required()
 def calendario_completo():
@@ -169,68 +190,54 @@ def calendario_completo():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        profissional_id = request.args.get("profissional_id")
-        ano = request.args.get("ano")
-        mes = request.args.get("mes")
-
-        if not profissional_id or not ano or not mes:
+        profissional_id_raw = request.args.get("profissional_id")
+        ano_raw = request.args.get("ano")
+        mes_raw = request.args.get("mes")
+        if not profissional_id_raw or not ano_raw or not mes_raw:
             return jsonify({"erro": "Informe profissional_id, ano e mes"}), 400
+
+        profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
+        ano = validate_int(ano_raw, 'ano', min=1900, max=2100)
+        mes = validate_int(mes_raw, 'mes', min=1, max=12)
 
         if usuario['tipo'] == 'admin':
             pass
-        elif usuario['tipo'] == 'profissional' and int(profissional_id) == usuario.get('profissional_id'):
+        elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
         calendario = AgendamentoDAO.calendario_completo(profissional_id, ano, mes)
         return jsonify(calendario), 200
+    except ValidationError:
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao gerar calendário completo: {str(e)}"}), 500
 
 
 @agendamentos_bp.route("/horarios-livres", methods=["GET"])
 def listar_horarios_livres():
-    """
-    Retorna os horários livres para um profissional em uma determinada data.
-    
-    Parâmetros de consulta (query string):
-        profissional_id (obrigatório): ID do profissional
-        data (obrigatório): data no formato YYYY-MM-DD
-        servico_id (opcional): ID do serviço (para obter a duração)
-        duracao (opcional): duração em minutos (usado se servico_id não for informado)
-    
-    Retorno:
-        Lista de intervalos com formato {"inicio": "HH:MM", "fim": "HH:MM"}
-    """
-    # Extrair parâmetros da query string
-    profissional_id = request.args.get("profissional_id", type=int)
-    data_str = request.args.get("data")
-    servico_id = request.args.get("servico_id", type=int)
-    duracao = request.args.get("duracao", type=int)
+    profissional_id_raw = request.args.get("profissional_id")
+    data_raw = request.args.get("data")
+    servico_id_raw = request.args.get("servico_id")
+    duracao_raw = request.args.get("duracao")
 
-    # Validações básicas
-    if not profissional_id or not data_str:
+    if not profissional_id_raw or not data_raw:
         return jsonify({"erro": "Informe profissional_id e data (formato YYYY-MM-DD)"}), 400
 
-    # Converter data
-    try:
-        data = datetime.strptime(data_str, "%Y-%m-%d").date()
-    except ValueError:
-        return jsonify({"erro": "Formato de data inválido. Use YYYY-MM-DD"}), 400
+    profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
+    data = validate_date(data_raw, 'data')
 
-    # Determinar a duração necessária
     duracao_necessaria = None
-    if servico_id:
-        # Buscar serviço para obter duração
+    if servico_id_raw:
+        servico_id = validate_int(servico_id_raw, 'servico_id', min=1)
         servico = ServicoDAO.buscar_por_id(servico_id)
         if not servico:
             return jsonify({"erro": "Serviço não encontrado"}), 404
         duracao_necessaria = servico["duracao_minutos"]
-    elif duracao:
-        duracao_necessaria = duracao
+    elif duracao_raw:
+        duracao_necessaria = int(validate_positive_number(duracao_raw, 'duracao'))
 
-    # Calcular horários livres usando o serviço
     try:
         intervalos = HorariosLivresService.calcular_horarios_livres(
             profissional_id=profissional_id,
@@ -240,7 +247,6 @@ def listar_horarios_livres():
     except Exception as e:
         return jsonify({"erro": f"Erro ao calcular horários livres: {str(e)}"}), 500
 
-    # Formatar resposta
     resposta = [
         {
             "inicio": inicio.strftime("%H:%M"),
@@ -248,7 +254,6 @@ def listar_horarios_livres():
         }
         for inicio, fim in intervalos
     ]
-
     return jsonify(resposta), 200
 
 
@@ -265,7 +270,6 @@ def deletar_agendamento(agendamento_id):
         if not agendamento:
             return jsonify({'erro': 'Agendamento não encontrado'}), 404
 
-        # Verifica permissão
         if usuario['tipo'] == 'admin':
             pass
         elif usuario['tipo'] == 'profissional' and agendamento['profissional_id'] == usuario.get('profissional_id'):

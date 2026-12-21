@@ -23,8 +23,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     html += `
                         <div class="bg-white p-4 rounded shadow">
                             <p><strong>Date:</strong> ${date}</p>
-                            <p><strong>Professional:</strong> ${app.profissional}</p>
-                            <p><strong>Service:</strong> ${app.servico} (${app.duracao_minutos} min)</p>
+                            <p><strong>Professional:</strong> ${escapeHtml(app.profissional)}</p>
+                            <p><strong>Service:</strong> ${escapeHtml(app.servico)} (${app.duracao_minutos} min)</p>
                         </div>
                     `;
                 });

@@ -38,7 +38,10 @@ def test_a1_sem_jornada_rejeita():
 
 def test_a2_fora_da_jornada_rejeita():
     with patch(f'{PATH}.HorariosTrabalhoDAO.buscar_por_profissional_e_dia',
-               return_value=jornada(18, 0, 23, 59)):
+               return_value=jornada(18, 0, 23, 59)), \
+         patch(f'{PATH}.ProfissionalDAO.buscar_por_id', return_value=prof()), \
+         patch(f'{PATH}.AgendamentoDAO.buscar_do_dia', return_value=[]), \
+         patch(f'{PATH}.BloqueioDAO.listar_todos_bloqueios_do_dia', return_value=[]):
         ok = HorariosLivresService.verificar_disponibilidade(
             1, datetime(2026, 3, 25, 10, 0), 30
         )
@@ -49,8 +52,8 @@ def test_a3_dentro_sem_conflito_aceita():
     with patch(f'{PATH}.HorariosTrabalhoDAO.buscar_por_profissional_e_dia',
                return_value=jornada(18, 0, 23, 59)), \
          patch(f'{PATH}.ProfissionalDAO.buscar_por_id', return_value=prof()), \
-         patch(f'{PATH}.AgendamentoDAO.verificar_conflito', return_value=False), \
-         patch(f'{PATH}.BloqueioDAO.verificar_conflito_bloqueios', return_value=False):
+         patch(f'{PATH}.AgendamentoDAO.buscar_do_dia', return_value=[]), \
+         patch(f'{PATH}.BloqueioDAO.listar_todos_bloqueios_do_dia', return_value=[]):
         ok = HorariosLivresService.verificar_disponibilidade(
             1, datetime(2026, 3, 25, 19, 0), 30
         )
@@ -58,11 +61,18 @@ def test_a3_dentro_sem_conflito_aceita():
 
 
 def test_a4_conflito_agendamento_rejeita():
+    """Agendamento existente 19:00-20:00 bloqueia a janela 19:00-19:30."""
+    agendamento_conflitante = {
+        'id': 1,
+        'data_hora': datetime(2026, 3, 25, 19, 0),
+        'duracao_minutos': 60,
+    }
     with patch(f'{PATH}.HorariosTrabalhoDAO.buscar_por_profissional_e_dia',
                return_value=jornada(18, 0, 23, 59)), \
          patch(f'{PATH}.ProfissionalDAO.buscar_por_id', return_value=prof()), \
-         patch(f'{PATH}.AgendamentoDAO.verificar_conflito', return_value=True), \
-         patch(f'{PATH}.BloqueioDAO.verificar_conflito_bloqueios', return_value=False):
+         patch(f'{PATH}.AgendamentoDAO.buscar_do_dia',
+               return_value=[agendamento_conflitante]), \
+         patch(f'{PATH}.BloqueioDAO.listar_todos_bloqueios_do_dia', return_value=[]):
         ok = HorariosLivresService.verificar_disponibilidade(
             1, datetime(2026, 3, 25, 19, 0), 30
         )
@@ -70,11 +80,19 @@ def test_a4_conflito_agendamento_rejeita():
 
 
 def test_a5_conflito_bloqueio_rejeita():
+    """Bloqueio de horário 19:00-20:00 bloqueia a janela 19:00-19:30."""
+    bloqueio_conflitante = {
+        'inicio': datetime(2026, 3, 25, 19, 0),
+        'fim': datetime(2026, 3, 25, 20, 0),
+        'tipo': 'horario',
+        'motivo': None,
+    }
     with patch(f'{PATH}.HorariosTrabalhoDAO.buscar_por_profissional_e_dia',
                return_value=jornada(18, 0, 23, 59)), \
          patch(f'{PATH}.ProfissionalDAO.buscar_por_id', return_value=prof()), \
-         patch(f'{PATH}.AgendamentoDAO.verificar_conflito', return_value=False), \
-         patch(f'{PATH}.BloqueioDAO.verificar_conflito_bloqueios', return_value=True):
+         patch(f'{PATH}.AgendamentoDAO.buscar_do_dia', return_value=[]), \
+         patch(f'{PATH}.BloqueioDAO.listar_todos_bloqueios_do_dia',
+               return_value=[bloqueio_conflitante]):
         ok = HorariosLivresService.verificar_disponibilidade(
             1, datetime(2026, 3, 25, 19, 0), 30
         )
@@ -85,8 +103,8 @@ def test_a6_jornada_cruza_meia_noite_aceita_22h():
     with patch(f'{PATH}.HorariosTrabalhoDAO.buscar_por_profissional_e_dia',
                return_value=jornada(18, 0, 0, 0)), \
          patch(f'{PATH}.ProfissionalDAO.buscar_por_id', return_value=prof()), \
-         patch(f'{PATH}.AgendamentoDAO.verificar_conflito', return_value=False), \
-         patch(f'{PATH}.BloqueioDAO.verificar_conflito_bloqueios', return_value=False):
+         patch(f'{PATH}.AgendamentoDAO.buscar_do_dia', return_value=[]), \
+         patch(f'{PATH}.BloqueioDAO.listar_todos_bloqueios_do_dia', return_value=[]):
         ok = HorariosLivresService.verificar_disponibilidade(
             1, datetime(2026, 3, 25, 22, 0), 30
         )
@@ -95,7 +113,10 @@ def test_a6_jornada_cruza_meia_noite_aceita_22h():
 
 def test_a7_jornada_cruza_meia_noite_rejeita_transbordo():
     with patch(f'{PATH}.HorariosTrabalhoDAO.buscar_por_profissional_e_dia',
-               return_value=jornada(18, 0, 0, 0)):
+               return_value=jornada(18, 0, 0, 0)), \
+         patch(f'{PATH}.ProfissionalDAO.buscar_por_id', return_value=prof()), \
+         patch(f'{PATH}.AgendamentoDAO.buscar_do_dia', return_value=[]), \
+         patch(f'{PATH}.BloqueioDAO.listar_todos_bloqueios_do_dia', return_value=[]):
         ok = HorariosLivresService.verificar_disponibilidade(
             1, datetime(2026, 3, 25, 23, 30), 60
         )
@@ -148,26 +169,31 @@ def test_b3_evento_no_meio_divide_jornada():
 
 
 def test_b4_buffer_simetrico():
+    """Buffer aplicado dos dois lados do evento (antes e depois)."""
     agenda = [{
         'data_hora': datetime(2026, 3, 25, 10, 0),
         'duracao_minutos': 30,
     }]
+    # jornada 8-12, evento 10:00-10:30, buffer 15 → efetivo 9:45-10:45
     result = _calcular(agendamentos=agenda, buffer=15)
     esperado = [
-        (datetime(2026, 3, 25, 8, 0),   datetime(2026, 3, 25, 9, 45)),
+        (datetime(2026, 3, 25, 8, 0), datetime(2026, 3, 25, 9, 45)),
         (datetime(2026, 3, 25, 10, 45), datetime(2026, 3, 25, 12, 0)),
     ]
     assert result == esperado
 
 
 def test_b5_evento_cobre_jornada_com_buffer_nao_gera_fatia_negativa():
+    """Evento + buffer cobre jornada inteira → resultado vazio, sem fatia negativa."""
     agenda = [{
-        'data_hora': datetime(2026, 3, 25, 10, 0),
-        'duracao_minutos': 60,
+        'data_hora': datetime(2026, 3, 25, 8, 0),
+        'duracao_minutos': 240,  # 8:00-12:00 (cobre jornada 8-12 exatamente)
     }]
-    result = _calcular(agendamentos=agenda, buffer=15,
-                       jornadas_lista=jornada(10, 0, 11, 0))
+    # efetivo 7:45-12:15 → cobre jornada inteira
+    result = _calcular(agendamentos=agenda, buffer=15)
     assert result == []
+    for i, f in result:
+        assert f > i, f"Fatia inválida: ({i}, {f})"
 
 
 def test_b6_evento_antes_da_jornada_com_buffer_invadindo():

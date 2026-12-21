@@ -1,7 +1,7 @@
 """Smoke test dos helpers de datetime. Rodar: pytest tests/test_datetime_utils_smoke.py -v"""
 from datetime import datetime, date, time, timedelta
 
-from utils.date_time import (
+from utils.datetime_utils import (
     parse_datetime, parse_date, parse_time,
     serialize_datetime, serialize_date, serialize_time,
     td_to_time, td_to_hhmm, td_to_hhmmss,

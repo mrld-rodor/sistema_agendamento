@@ -16,7 +16,6 @@ document.addEventListener('DOMContentLoaded', function() {
         carregarAgendamentos();
     });
 
-    // Modal de remarcação
     const modal = document.getElementById('rescheduleModal');
     document.getElementById('btnCancelarModal').addEventListener('click', () => {
         modal.classList.add('hidden');
@@ -50,7 +49,7 @@ async function carregarProfissionais() {
         const profissionais = await apiFetch('/profissionais');
         const select = document.getElementById('filtroProfissional');
         profissionais.forEach(p => {
-            select.innerHTML += `<option value="${p.id}">${p.nome} (${p.especialidade})</option>`;
+            select.innerHTML += `<option value="${p.id}">${escapeHtml(p.nome)} (${escapeHtml(p.especialidade)})</option>`;
         });
     } catch (err) {
         console.error('Erro ao carregar profissionais:', err);
@@ -83,9 +82,9 @@ async function carregarAgendamentos() {
             html += `
                 <tr>
                     <td class="px-6 py-4 whitespace-nowrap">${a.id}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${a.cliente}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${a.profissional}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${a.servico}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(a.cliente)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(a.profissional)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(a.servico)}</td>
                     <td class="px-6 py-4 whitespace-nowrap">${dataHora}</td>
                     <td class="px-6 py-4 whitespace-nowrap">${a.duracao_minutos} min</td>
                     <td class="px-6 py-4 whitespace-nowrap">
@@ -105,7 +104,6 @@ async function carregarAgendamentos() {
     }
 }
 
-// Funções globais
 window.abrirModalRemarcacao = function(id) {
     document.getElementById('rescheduleId').value = id;
     document.getElementById('rescheduleDateTime').value = '';
@@ -134,7 +132,7 @@ let _novoAgHora = null;
 
 document.addEventListener('DOMContentLoaded', function() {
     const btnNovo = document.getElementById('btnNovoAgendamento');
-    if (!btnNovo) return;  // página não tem o botão
+    if (!btnNovo) return;
 
     btnNovo.addEventListener('click', abrirModalNovoAg);
     document.getElementById('btnCancelarNovoAg').addEventListener('click', fecharModalNovoAg);
@@ -168,19 +166,19 @@ async function abrirModalNovoAg() {
         const selCliente = document.getElementById('newAgCliente');
         selCliente.innerHTML = '<option value="">Selecione...</option>';
         clientes.forEach(c => {
-            selCliente.innerHTML += `<option value="${c.id}">${c.nome}</option>`;
+            selCliente.innerHTML += `<option value="${c.id}">${escapeHtml(c.nome)}</option>`;
         });
 
         const selProf = document.getElementById('newAgProfissional');
         selProf.innerHTML = '<option value="">Selecione...</option>';
         profissionais.forEach(p => {
-            selProf.innerHTML += `<option value="${p.id}">${p.nome} (${p.especialidade})</option>`;
+            selProf.innerHTML += `<option value="${p.id}">${escapeHtml(p.nome)} (${escapeHtml(p.especialidade)})</option>`;
         });
 
         const selServ = document.getElementById('newAgServico');
         selServ.innerHTML = '<option value="">Selecione...</option>';
         servicos.forEach(s => {
-            selServ.innerHTML += `<option value="${s.id}">${s.nome} (${s.duracao_minutos} min)</option>`;
+            selServ.innerHTML += `<option value="${s.id}">${escapeHtml(s.nome)} (${s.duracao_minutos} min)</option>`;
         });
     } catch (err) {
         showToast('Erro ao carregar dados: ' + err.message, 'error');

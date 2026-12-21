@@ -5,11 +5,13 @@ from datetime import timedelta
 class AgendamentoDAO:
 
     @staticmethod
-    def criar(cliente_id, profissional_id, servico_id, data_hora):
-        conn = get_connection()
+    def criar(cliente_id, profissional_id, servico_id, data_hora, conn=None):
+        own = conn is None
+        if own:
+            conn = get_connection()
         cursor = conn.cursor()
 
-        query = """
+        query = """ 
             INSERT INTO agendamentos
             (cliente_id, profissional_id, servico_id, data_hora)
             VALUES (%s, %s, %s, %s)
@@ -19,12 +21,12 @@ class AgendamentoDAO:
             query,
             (cliente_id, profissional_id, servico_id, data_hora)
         )
-
-        conn.commit()
         agendamento_id = cursor.lastrowid
 
         cursor.close()
-        conn.close()
+        if own:
+            conn.commit()
+            conn.close()
 
         return agendamento_id
     
@@ -242,21 +244,24 @@ class AgendamentoDAO:
 
 
     @staticmethod
-    def remarcar(agendamento_id, nova_data_hora):
+    def remarcar(agendamento_id, nova_data_hora, conn=None):
         """
         Atualiza a data/hora de um agendamento. Não faz validações.
         Retorna True se atualizou, False caso contrário.
         """
-        conn = get_connection()
+        own = conn is None
+        if own:
+            conn = get_connection()
         cursor = conn.cursor()
         cursor.execute(
             "UPDATE agendamentos SET data_hora = %s WHERE id = %s",
             (nova_data_hora, agendamento_id)
         )
         afetados = cursor.rowcount
-        conn.commit()
         cursor.close()
-        conn.close()
+        if own:
+            conn.commit()
+            conn.close()
         return afetados > 0
     
 

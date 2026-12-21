@@ -86,3 +86,34 @@ function redirectByType() {
     else if (tipo === 'admin') window.location.href = '/admin/dashboard';
     else window.location.href = '/auth/login'; // fallback
 }
+
+/**
+ * Escapa string para uso seguro em HTML (previne XSS).
+ * Uso em qualquer lugar que injeta dado do servidor via innerHTML:
+ *   html += `<p>${escapeHtml(user.nome)}</p>`;
+ * Sem escape: nome "<img src=x onerror=alert(1)>" executa o script.
+ */
+function escapeHtml(value) {
+    if (value === null || value === undefined) return '';
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/**
+ * Formata Date local como 'YYYY-MM-DD' (sem UTC).
+ * BUG do toISOString: em fusos a oeste de UTC (ex: Brasil), às 22h local
+ * o toISOString() já virou o dia seguinte em UTC — data errada na API.
+ * Usar este helper evita o bug. (A5)
+ */
+function formatDateForAPI(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+

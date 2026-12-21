@@ -144,3 +144,39 @@ def test_validate_positive_number_zero():
 def test_validate_positive_number_negativo():
     with pytest.raises(ValidationError, match="maior que zero"):
         validate_positive_number(-1, "duracao")
+
+
+# ---------- validate_string ----------
+
+def test_validate_string_ok():
+    from validators import validate_string
+    assert validate_string("João", "nome") == "João"
+
+
+def test_validate_string_vazio_rejeita():
+    from validators import validate_string
+    with pytest.raises(ValidationError, match="vazio"):
+        validate_string("", "nome")
+
+
+def test_validate_string_so_whitespace_rejeita():
+    from validators import validate_string
+    with pytest.raises(ValidationError, match="vazio"):
+        validate_string("   ", "nome")
+
+
+def test_validate_string_allow_empty():
+    from validators import validate_string
+    assert validate_string("", "descricao", allow_empty=True) == ""
+
+
+def test_validate_string_nao_string():
+    from validators import validate_string
+    with pytest.raises(ValidationError, match="string"):
+        validate_string(123, "nome")
+
+
+def test_validate_string_max_length():
+    from validators import validate_string
+    with pytest.raises(ValidationError, match="máximo"):
+        validate_string("a" * 201, "nome", max_length=200)

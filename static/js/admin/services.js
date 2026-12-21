@@ -8,7 +8,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
 async function carregarServicos() {
     try {
-        // Usa incluir_inativos=true para mostrar todos
         const servicos = await apiFetch('/admin/api/servicos?incluir_inativos=true');
         const tbody = document.getElementById('servicesTableBody');
         if (!tbody) return;
@@ -23,8 +22,8 @@ async function carregarServicos() {
             html += `
                 <tr>
                     <td class="px-6 py-4 whitespace-nowrap">${s.id}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${s.nome}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${s.descricao || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(s.nome)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(s.descricao || '-')}</td>
                     <td class="px-6 py-4 whitespace-nowrap">${s.duracao_minutos}</td>
                     <td class="px-6 py-4 whitespace-nowrap">€ ${parseFloat(s.preco).toFixed(2)}</td>
                     <td class="px-6 py-4 whitespace-nowrap">${s.ativo ? 'Sim' : 'Não'}</td>
@@ -45,7 +44,6 @@ async function carregarServicos() {
     }
 }
 
-// Funções globais para os botões
 window.editarServico = function(id) {
     window.location.href = `/admin/services/${id}/edit`;
 };
@@ -54,7 +52,6 @@ window.desativarServico = async function(id) {
     if (!confirm('Tem certeza que deseja alterar o status deste serviço?')) return;
 
     try {
-        // Obtém o serviço atual para saber o status
         const servico = await apiFetch(`/servicos/${id}`);
         const novoAtivo = !servico.ativo;
 
@@ -64,7 +61,7 @@ window.desativarServico = async function(id) {
         });
 
         alert(novoAtivo ? 'Serviço ativado com sucesso!' : 'Serviço desativado com sucesso!');
-        carregarServicos(); // recarrega a lista
+        carregarServicos();
     } catch (err) {
         alert('Erro: ' + err.message);
     }

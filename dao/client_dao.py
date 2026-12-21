@@ -3,8 +3,10 @@ from database.connection import get_connection
 class ClienteDAO:
 
     @staticmethod
-    def criar(nome, email, telefone):
-        conn = get_connection()
+    def criar(nome, email, telefone, conn=None):
+        own = conn is None
+        if own:
+            conn = get_connection()
         cursor = conn.cursor()
 
         query = """
@@ -13,42 +15,50 @@ class ClienteDAO:
         """
 
         cursor.execute(query, (nome, email, telefone))
-        conn.commit()
-
         cliente_id = cursor.lastrowid
 
         cursor.close()
-        conn.close()
+        if own:
+            conn.commit()
+            conn.close()
 
         return cliente_id
 
     @staticmethod
-    def listar():
-        conn = get_connection()
+    def listar(conn=None):
+        own = conn is None
+        if own:
+            conn = get_connection()
         cursor = conn.cursor(dictionary=True)
 
         cursor.execute("SELECT id, nome, email, telefone FROM clientes")
         clientes = cursor.fetchall()
 
         cursor.close()
-        conn.close()
+        if own:
+            conn.close()
 
         return clientes
     
 
     @staticmethod
-    def buscar_por_id(cliente_id):
-        conn = get_connection()
+    def buscar_por_id(cliente_id, conn=None):
+        own = conn is None
+        if own:
+            conn = get_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute("SELECT * FROM clientes WHERE id = %s", (cliente_id,))
         result = cursor.fetchone()
         cursor.close()
-        conn.close()
+        if own:
+            conn.close()
         return result
 
     @staticmethod
-    def atualizar(cliente_id, dados):
-        conn = get_connection()
+    def atualizar(cliente_id, dados, conn=None):
+        own = conn is None
+        if own:
+            conn = get_connection()
         cursor = conn.cursor()
         fields = []
         values = []
@@ -64,18 +74,22 @@ class ClienteDAO:
         conn.commit()
         affected = cursor.rowcount
         cursor.close()
-        conn.close()
+        if own:
+            conn.close()
         return affected > 0
 
     @staticmethod
-    def deletar(cliente_id):
-        conn = get_connection()
+    def deletar(cliente_id, conn=None):
+        own = conn is None
+        if own:
+            conn = get_connection()
         cursor = conn.cursor()
         cursor.execute("DELETE FROM clientes WHERE id = %s", (cliente_id,))
         conn.commit()
         affected = cursor.rowcount
         cursor.close()
-        conn.close()
+        if own:
+            conn.close()
         return affected > 0
 
 

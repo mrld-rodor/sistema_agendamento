@@ -3,14 +3,12 @@
  */
 
 document.addEventListener('DOMContentLoaded', function() {
-    // A verificação de admin já é feita no admin.js, então apenas carregamos os clientes.
     carregarClientes();
 });
 
 async function carregarClientes() {
     try {
-        // A função apiFetch já lida com token e redirecionamento 401
-        const clientes = await apiFetch('/admin/api/clientes');  // URL corrigida
+        const clientes = await apiFetch('/admin/api/clientes');
         const tbody = document.getElementById('clientesTableBody');
         if (!tbody) {
             console.error('Elemento #clientesTableBody não encontrado');
@@ -27,9 +25,9 @@ async function carregarClientes() {
             html += `
                 <tr>
                     <td class="px-6 py-4 whitespace-nowrap">${cliente.id}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${cliente.nome}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${cliente.email || '-'}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${cliente.telefone || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(cliente.nome)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(cliente.email || '-')}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(cliente.telefone || '-')}</td>
                     <td class="px-6 py-4 whitespace-nowrap">
                         <button onclick="editarCliente(${cliente.id})" class="text-blue-600 hover:text-blue-900 mr-2">Editar</button>
                         <button onclick="excluirCliente(${cliente.id})" class="text-red-600 hover:text-red-900">Excluir</button>
@@ -40,8 +38,6 @@ async function carregarClientes() {
         tbody.innerHTML = html;
     } catch (err) {
         console.error('Erro ao carregar clientes:', err);
-        // Se o erro for de sessão expirada, apiFetch já redireciona.
-        // Caso contrário, mostramos uma mensagem amigável.
         if (!err.message.includes('Sessão expirada')) {
             alert('Erro ao carregar clientes: ' + err.message);
         }
@@ -57,7 +53,7 @@ async function excluirCliente(id) {
     try {
         await apiFetch(`/clientes/${id}`, { method: 'DELETE' });
         alert('Cliente excluído com sucesso!');
-        carregarClientes(); // recarrega a lista
+        carregarClientes();
     } catch (err) {
         alert('Erro ao excluir cliente: ' + err.message);
     }

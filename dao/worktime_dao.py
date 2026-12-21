@@ -5,19 +5,60 @@ from datetime import time, timedelta
 class HorariosTrabalhoDAO:    
 
     @staticmethod
-    def criar(profissional_id, dia_semana, hora_inicio, hora_fim):
-        conn = get_connection()
-        cursor = conn.cursor()
-        cursor.execute("""
-            INSERT INTO horarios_trabalho
-            (profissional_id, dia_semana, hora_inicio, hora_fim)
-            VALUES (%s, %s, %s, %s)
-        """, (profissional_id, dia_semana, hora_inicio, hora_fim))
-        conn.commit()
-        novo_id = cursor.lastrowid
-        cursor.close()
-        conn.close()
-        return novo_id
+    def criar(profissional_id, dia_semana, hora_inicio, hora_fim, conn=None):
+        """
+        A10: rejeita sobreposição com jornadas existentes no mesmo dia.
+        Também rejeita hora_inicio >= hora_fim.
+
+        Sobreposição: novo_inicio < existente_fim AND novo_fim > existente_inicio.
+        Adjacentes (08-12 e 12-14) NÃO sobrepõem (fim de um = início do outro).
+        """
+        from utils.datetime_utils import parse_time
+        hi = parse_time(hora_inicio)
+        hf = parse_time(hora_fim)
+        if hi >= hf:
+            raise ValueError(
+                f"hora_inicio ({hi}) deve ser anterior a hora_fim ({hf})"
+            )
+
+        own = conn is None
+        if own:
+            conn = get_connection()
+        try:
+            cur = conn.cursor(dictionary=True)
+            cur.execute("""
+                SELECT id, hora_inicio, hora_fim FROM horarios_trabalho
+                WHERE profissional_id = %s AND dia_semana = %s
+                AND hora_inicio < %s AND hora_fim > %s
+            """, (profissional_id, dia_semana, hf, hi))
+            conflito = cur.fetchone()
+            cur.close()
+            if conflito:
+                raise ValueError(
+                    f"Sobreposição com jornada existente: "
+                    f"{conflito['hora_inicio']}-{conflito['hora_fim']}"
+                )
+
+            cur = conn.cursor()
+            cur.execute("""
+                INSERT INTO horarios_trabalho
+                (profissional_id, dia_semana, hora_inicio, hora_fim)
+                VALUES (%s, %s, %s, %s)
+            """, (profissional_id, dia_semana, hi, hf))
+            novo_id = cur.lastrowid
+            cur.close()
+            if own:
+                conn.commit()
+                conn.close()
+            return novo_id
+        except Exception:
+            if own:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                conn.close()
+            raise
 
     @staticmethod
     def listar_por_profissional(profissional_id):

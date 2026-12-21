@@ -28,10 +28,10 @@ async function carregarProfissionais() {
             html += `
                 <tr>
                     <td class="px-6 py-4 whitespace-nowrap">${prof.id}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${prof.nome}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${prof.especialidade}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${prof.email || '-'}</td>
-                    <td class="px-6 py-4 whitespace-nowrap">${prof.telefone || '-'}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(prof.nome)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(prof.especialidade)}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(prof.email || '-')}</td>
+                    <td class="px-6 py-4 whitespace-nowrap">${escapeHtml(prof.telefone || '-')}</td>
                     <td class="px-6 py-4 whitespace-nowrap">${prof.intervalo_minutos}</td>
                     <td class="px-6 py-4 whitespace-nowrap">${prof.ativo ? 'Sim' : 'Não'}</td>
                     <td class="px-6 py-4 whitespace-nowrap">
@@ -51,9 +51,6 @@ async function carregarProfissionais() {
     }
 }
 
-// ==========================================================
-// Funções globais para os botões
-// ==========================================================
 window.editarProfissional = function(id) {
     window.location.href = `/admin/professionals/${id}/edit`;
 };
@@ -62,9 +59,6 @@ window.desativarProfissional = async function(id) {
     if (!confirm('Tem certeza que deseja alterar o status deste profissional?')) return;
 
     try {
-        // Para saber se é desativar ou ativar, precisamos consultar o status atual.
-        // Poderíamos passar via dataset, mas vamos fazer uma chamada para obter o status.
-        // Como já temos a lista, podemos armazenar em um objeto, mas é mais simples: vamos buscar o profissional atual.
         const profissional = await apiFetch(`/profissionais/${id}`);
         const novoAtivo = !profissional.ativo;
 
@@ -74,7 +68,7 @@ window.desativarProfissional = async function(id) {
         });
 
         alert(novoAtivo ? 'Profissional ativado com sucesso!' : 'Profissional desativado com sucesso!');
-        carregarProfissionais(); // recarrega a lista
+        carregarProfissionais();
     } catch (err) {
         alert('Erro: ' + err.message);
     }

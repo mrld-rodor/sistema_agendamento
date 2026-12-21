@@ -4,7 +4,17 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import get_jwt_identity, jwt_required
 from dao.blocked_dao import BloqueioDAO
 from dao.user_dao import UsuarioDAO
-
+from utils.db import db_cursor
+from validators import (
+    ValidationError,
+    require_json_object,
+    validate_required,
+    validate_int,
+    validate_date,
+    validate_time,
+    validate_date_range,
+    validate_time_range,
+)
 
 
 bloqueios_bp = Blueprint("bloqueios", __name__)
@@ -20,13 +30,12 @@ def bloquear_dia():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        data = request.get_json()
-        if not data or 'profissional_id' not in data or 'data' not in data:
-            return jsonify({'erro': 'Campos obrigatórios: profissional_id, data'}), 400
+        data = request.get_json(silent=True)
+        require_json_object(data)
+        validate_required(data, ['profissional_id', 'data'])
+        profissional_id = validate_int(data['profissional_id'], 'profissional_id', min=1)
+        data_bloqueio = validate_date(data['data'], 'data')
 
-        profissional_id = data['profissional_id']
-
-        # Verifica permissão
         if usuario['tipo'] == 'admin':
             pass
         elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
@@ -34,8 +43,20 @@ def bloquear_dia():
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        BloqueioDAO.bloquear_dia(profissional_id, data['data'], data.get('motivo'))
+        # C3.c: FOR UPDATE no profissional serializa contra bookings concorrentes
+        with db_cursor() as (conn, cur):
+            cur.execute(
+                "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
+                (profissional_id,),
+            )
+            if not cur.fetchone():
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+
+            BloqueioDAO.bloquear_dia(profissional_id, data_bloqueio, data.get('motivo'), conn=conn)
+
         return jsonify({'mensagem': 'Dia bloqueado com sucesso'}), 201
+    except ValidationError:
+        raise
     except Exception as e:
         logger.error(f"Erro em POST /bloqueios/bloquear-dia: {str(e)}")
         return jsonify({'erro': 'Erro interno no servidor'}), 500
@@ -51,14 +72,15 @@ def bloquear_horario():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        data = request.get_json()
-        campos = ['profissional_id', 'data', 'hora_inicio', 'hora_fim']
-        if not all(c in data for c in campos):
-            return jsonify({"erro": f"Campos obrigatórios: {', '.join(campos)}"}), 400
+        data = request.get_json(silent=True)
+        require_json_object(data)
+        validate_required(data, ['profissional_id', 'data', 'hora_inicio', 'hora_fim'])
+        profissional_id = validate_int(data['profissional_id'], 'profissional_id', min=1)
+        data_bloqueio = validate_date(data['data'], 'data')
+        hora_inicio = validate_time(data['hora_inicio'], 'hora_inicio')
+        hora_fim = validate_time(data['hora_fim'], 'hora_fim')
+        validate_time_range(hora_inicio, hora_fim)
 
-        profissional_id = data['profissional_id']
-
-        # Verifica permissão
         if usuario['tipo'] == 'admin':
             pass
         elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
@@ -66,14 +88,22 @@ def bloquear_horario():
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        BloqueioDAO.bloquear_horario(
-            profissional_id,
-            data['data'],
-            data['hora_inicio'],
-            data['hora_fim'],
-            data.get('motivo')
-        )
+        with db_cursor() as (conn, cur):
+            cur.execute(
+                "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
+                (profissional_id,),
+            )
+            if not cur.fetchone():
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+
+            BloqueioDAO.bloquear_horario(
+                profissional_id, data_bloqueio, hora_inicio, hora_fim,
+                data.get('motivo'), conn=conn
+            )
+
         return jsonify({'mensagem': 'Horário bloqueado com sucesso'}), 201
+    except ValidationError:
+        raise
     except Exception as e:
         logger.error(f"Erro em POST /bloqueios/bloquear-horario: {str(e)}")
         return jsonify({'erro': 'Erro interno no servidor'}), 500
@@ -89,14 +119,14 @@ def bloquear_periodo():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        data = request.get_json()
-        campos = ['profissional_id', 'data_inicio', 'data_fim']
-        if not all(c in data for c in campos):
-            return jsonify({"erro": f"Campos obrigatórios: {', '.join(campos)}"}), 400
+        data = request.get_json(silent=True)
+        require_json_object(data)
+        validate_required(data, ['profissional_id', 'data_inicio', 'data_fim'])
+        profissional_id = validate_int(data['profissional_id'], 'profissional_id', min=1)
+        inicio = validate_date(data['data_inicio'], 'data_inicio')
+        fim = validate_date(data['data_fim'], 'data_fim')
+        validate_date_range(inicio, fim)
 
-        profissional_id = data['profissional_id']
-
-        # Verifica permissão
         if usuario['tipo'] == 'admin':
             pass
         elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
@@ -104,19 +134,27 @@ def bloquear_periodo():
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        BloqueioDAO.bloquear_periodo(
-            profissional_id,
-            data['data_inicio'],
-            data['data_fim'],
-            data.get('motivo')
-        )
+        with db_cursor() as (conn, cur):
+            cur.execute(
+                "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
+                (profissional_id,),
+            )
+            if not cur.fetchone():
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+
+            BloqueioDAO.bloquear_periodo(
+                profissional_id, inicio, fim, data.get('motivo'), conn=conn
+            )
+
         return jsonify({'mensagem': 'Período bloqueado com sucesso'}), 201
+    except ValidationError:
+        raise
     except Exception as e:
         logger.error(f"Erro em POST /bloqueios/bloquear-periodo: {str(e)}")
         return jsonify({'erro': 'Erro interno no servidor'}), 500
 
 
-# -------------------- LISTAR TODOS (admin vê todos, profissional vê próprios) --------------------
+# -------------------- LISTAR TODOS --------------------
 @bloqueios_bp.route('/todos', methods=['GET'])
 @jwt_required()
 def listar_todos_bloqueios():
@@ -155,7 +193,6 @@ def dias_bloqueados():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        # Permissão: admin pode ver qualquer, profissional só os seus
         if usuario['tipo'] == 'admin':
             if not profissional_id:
                 return jsonify({'erro': 'Informe profissional_id'}), 400
@@ -208,11 +245,6 @@ def apagar_bloqueios_dia(bloqueio_id):
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        # Buscar o bloqueio para verificar propriedade
-        # Nota: você precisa implementar BloqueioDAO.buscar_bloqueio_dia_por_id(bloqueio_id)
-        # Se não tiver, podemos pular a verificação e deixar que o profissional só possa deletar se for dele?
-        # Por segurança, vamos adicionar uma verificação após buscar.
-        # Por enquanto, vou assumir que o método existe.
         bloqueio = BloqueioDAO.buscar_bloqueio_dia_por_id(bloqueio_id)
         if not bloqueio:
             return jsonify({'erro': 'Bloqueio não encontrado'}), 404
@@ -240,7 +272,6 @@ def apagar_bloqueios_horario(bloqueio_id):
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        # Buscar bloqueio de horário
         bloqueio = BloqueioDAO.buscar_bloqueio_horario_por_id(bloqueio_id)
         if not bloqueio:
             return jsonify({'erro': 'Bloqueio não encontrado'}), 404
@@ -268,12 +299,23 @@ def criar_bloqueio_recorrente():
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        data = request.get_json()
-        campos = ['profissional_id', 'dia_semana', 'hora_inicio', 'hora_fim']
-        if not all(c in data for c in campos):
-            return jsonify({"erro": f"Campos obrigatórios: {', '.join(campos)}"}), 400
+        data = request.get_json(silent=True)
+        require_json_object(data)
+        validate_required(data, ['profissional_id', 'dia_semana', 'hora_inicio', 'hora_fim'])
+        profissional_id = validate_int(data['profissional_id'], 'profissional_id', min=1)
+        dia_semana = validate_int(data['dia_semana'], 'dia_semana', min=0, max=6)
+        hora_inicio = validate_time(data['hora_inicio'], 'hora_inicio')
+        hora_fim = validate_time(data['hora_fim'], 'hora_fim')
+        validate_time_range(hora_inicio, hora_fim)
 
-        profissional_id = data['profissional_id']
+        data_inicio = None
+        if data.get('data_inicio') is not None:
+            data_inicio = validate_date(data['data_inicio'], 'data_inicio')
+        data_fim = None
+        if data.get('data_fim') is not None:
+            data_fim = validate_date(data['data_fim'], 'data_fim')
+        if data_inicio and data_fim:
+            validate_date_range(data_inicio, data_fim)
 
         if usuario['tipo'] == 'admin':
             pass
@@ -282,16 +324,28 @@ def criar_bloqueio_recorrente():
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        bloqueio_id = BloqueioDAO.criar_bloqueio_recorrente(
-            profissional_id=profissional_id,
-            dia_semana=data['dia_semana'],
-            hora_inicio=data['hora_inicio'],
-            hora_fim=data['hora_fim'],
-            data_inicio=data.get('data_inicio'),
-            data_fim=data.get('data_fim'),
-            motivo=data.get('motivo')
-        )
+        with db_cursor() as (conn, cur):
+            cur.execute(
+                "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
+                (profissional_id,),
+            )
+            if not cur.fetchone():
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+
+            bloqueio_id = BloqueioDAO.criar_bloqueio_recorrente(
+                profissional_id=profissional_id,
+                dia_semana=dia_semana,
+                hora_inicio=hora_inicio,
+                hora_fim=hora_fim,
+                data_inicio=data_inicio,
+                data_fim=data_fim,
+                motivo=data.get('motivo'),
+                conn=conn,
+            )
+
         return jsonify({'id': bloqueio_id, 'mensagem': 'Bloqueio recorrente criado com sucesso'}), 201
+    except ValidationError:
+        raise
     except Exception as e:
         logger.error(f"Erro em POST /bloqueios/recorrente: {str(e)}")
         return jsonify({'erro': 'Erro interno no servidor'}), 500
@@ -310,7 +364,6 @@ def listar_bloqueios_recorrentes():
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
         if usuario['tipo'] == 'admin':
-            # admin pode ver de qualquer profissional
             if not profissional_id:
                 return jsonify({'erro': 'Informe profissional_id'}), 400
             bloqueios = BloqueioDAO.listar_bloqueios_recorrentes(profissional_id, data_ref)
@@ -335,7 +388,6 @@ def deletar_bloqueio_recorrente(bloqueio_id):
         if not usuario:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        # Buscar bloqueio recorrente
         bloqueio = BloqueioDAO.buscar_bloqueio_recorrente_por_id(bloqueio_id)
         if not bloqueio:
             return jsonify({'erro': 'Bloqueio recorrente não encontrado'}), 404
@@ -351,3 +403,5 @@ def deletar_bloqueio_recorrente(bloqueio_id):
     except Exception as e:
         logger.error(f"Erro em DELETE /bloqueios/recorrente/{bloqueio_id}: {str(e)}")
         return jsonify({'erro': 'Erro interno no servidor'}), 500
+
+    

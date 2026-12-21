@@ -2,18 +2,24 @@ from database.connection import get_connection
 
 class ProfissionalDAO:
     @staticmethod
-    def criar(nome, especialidade, email=None, telefone=None, intervalo_minutos=15):
-        conn = get_connection()
+    def criar(nome, especialidade, email=None, telefone=None, intervalo_minutos=15, conn=None):
+        own = conn is None
+        if own:
+            conn = get_connection()
         cursor = conn.cursor()
+
         query = """
             INSERT INTO profissionais (nome, especialidade, email, telefone, intervalo_minutos)
             VALUES (%s, %s, %s, %s, %s)
         """
         cursor.execute(query, (nome, especialidade, email, telefone, intervalo_minutos))
-        conn.commit()
         prof_id = cursor.lastrowid
+
         cursor.close()
-        conn.close()
+        if own:
+            conn.commit()
+            conn.close()
+
         return prof_id
 
 

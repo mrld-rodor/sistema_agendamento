@@ -2,6 +2,14 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 from dao.service_dao import ServicoDAO
 from utils.decorators import admin_required
+from validators import (
+    ValidationError,
+    require_json_object,
+    validate_required,
+    validate_string,
+    validate_int,
+    validate_positive_number,
+)
 
 servicos_bp = Blueprint("servicos", __name__)
 
@@ -19,22 +27,22 @@ servicos_bp = Blueprint("servicos", __name__)
 @jwt_required()
 @admin_required
 def criar_servico():
-    data = request.get_json()
+    data = request.get_json(silent=True)
+    require_json_object(data)
+    validate_required(data, ['nome', 'duracao_minutos', 'preco'])
 
-    # Validação dos campos obrigatórios
-    campos_obrigatorios = ["nome", "duracao_minutos", "preco"]
-    for campo in campos_obrigatorios:
-        if campo not in data:
-            return jsonify({"erro": f"O campo '{campo}' é obrigatório"}), 400
+    nome = validate_string(data['nome'], 'nome', max_length=200)
+    descricao = validate_string(
+        data.get('descricao', ''), 'descricao',
+        allow_empty=True, max_length=1000
+    )
+    duracao_minutos = validate_int(data['duracao_minutos'], 'duracao_minutos', min=1, max=1440)
+    preco = validate_positive_number(data['preco'], 'preco')
 
-    # Extrai os dados com valores padrão para opcionais
-    nome = data["nome"]
-    descricao = data.get("descricao", "")
-    duracao_minutos = data["duracao_minutos"]
-    preco = data["preco"]
-    ativo = data.get("ativo", True)  # padrão True
+    ativo = data.get('ativo', True)
+    if not isinstance(ativo, bool):
+        raise ValidationError("O campo 'ativo' deve ser booleano")
 
-    # Chama o DAO para criar o serviço
     try:
         servico_id = ServicoDAO.criar(
             nome=nome,
@@ -95,9 +103,20 @@ def buscar_servico(id):
 @jwt_required()
 @admin_required
 def atualizar_servico(id):
-    data = request.get_json()
-    if not data:
-        return jsonify({"erro": "Nenhum dado enviado para atualização"}), 400
+    data = request.get_json(silent=True)
+    require_json_object(data)
+
+    # Valida apenas os campos presentes (PUT parcial)
+    if 'nome' in data:
+        validate_string(data['nome'], 'nome', max_length=200)
+    if 'descricao' in data:
+        validate_string(data['descricao'], 'descricao', allow_empty=True, max_length=1000)
+    if 'duracao_minutos' in data:
+        validate_int(data['duracao_minutos'], 'duracao_minutos', min=1, max=1440)
+    if 'preco' in data:
+        validate_positive_number(data['preco'], 'preco')
+    if 'ativo' in data and not isinstance(data['ativo'], bool):
+        raise ValidationError("O campo 'ativo' deve ser booleano")
 
     try:
         sucesso = ServicoDAO.atualizar(id, data)
@@ -128,3 +147,5 @@ def deletar_servico(id):
         return jsonify({"erro": "Serviço não encontrado"}), 404
 
     return jsonify({"mensagem": "Serviço deletado com sucesso"}), 200
+
+

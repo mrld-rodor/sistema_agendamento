@@ -6,7 +6,9 @@ from routes.scheduling_routes import agendamentos_bp
 from routes.admin_routes import admin_bp
 from routes.blocked_routes import bloqueios_bp
 from routes.auth_routes import auth_bp
+from utils.security_headers import register_security_headers
 from flask_jwt_extended import JWTManager
+from utils.rate_limit import init_limiter
 
 from utils.app_config import (
     get_jwt_secret,
@@ -28,6 +30,8 @@ jwt = JWTManager(app)
 
 register_error_handlers(app)
 register_jwt_handlers(jwt)
+register_security_headers(app)
+init_limiter(app)
 
 app.register_blueprint(clientes_bp, url_prefix="/clientes")
 app.register_blueprint(profissionais_bp, url_prefix="/profissionais")
