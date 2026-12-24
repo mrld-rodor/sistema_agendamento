@@ -9,6 +9,7 @@ from routes.auth_routes import auth_bp
 from utils.security_headers import register_security_headers
 from flask_jwt_extended import JWTManager
 from utils.rate_limit import init_limiter
+from routes.public_routes import public_bp
 
 from utils.app_config import (
     get_jwt_secret,
@@ -33,6 +34,7 @@ register_jwt_handlers(jwt)
 register_security_headers(app)
 init_limiter(app)
 
+app.register_blueprint(public_bp, url_prefix='/public')
 app.register_blueprint(clientes_bp, url_prefix="/clientes")
 app.register_blueprint(profissionais_bp, url_prefix="/profissionais")
 app.register_blueprint(servicos_bp, url_prefix="/servicos")

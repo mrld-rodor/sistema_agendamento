@@ -53,39 +53,3 @@ def test_admin_agendamentos_data_invalida_400(monkeypatch, client, admin_token):
         headers={'Authorization': f'Bearer {admin_token}'},
     )
     assert r.status_code == 400
-
-
-def test_admin_agenda_sem_params_400(monkeypatch, client, admin_token):
-    _mock_admin(monkeypatch)
-    r = client.get(
-        '/admin/agenda',
-        headers={'Authorization': f'Bearer {admin_token}'},
-    )
-    assert r.status_code == 400
-
-
-def test_admin_agenda_data_invalida_400(monkeypatch, client, admin_token):
-    _mock_admin(monkeypatch)
-    r = client.get(
-        '/admin/agenda?profissional_id=1&data=xyz',
-        headers={'Authorization': f'Bearer {admin_token}'},
-    )
-    assert r.status_code == 400
-
-
-def test_admin_bloqueios_sem_profissional_id_400(monkeypatch, client, admin_token):
-    _mock_admin(monkeypatch)
-    r = client.get(
-        '/admin/bloqueios',
-        headers={'Authorization': f'Bearer {admin_token}'},
-    )
-    assert r.status_code == 400
-
-
-def test_admin_bloqueios_profissional_id_invalido_400(monkeypatch, client, admin_token):
-    _mock_admin(monkeypatch)
-    r = client.get(
-        '/admin/bloqueios?profissional_id=abc',
-        headers={'Authorization': f'Bearer {admin_token}'},
-    )
-    assert r.status_code == 400

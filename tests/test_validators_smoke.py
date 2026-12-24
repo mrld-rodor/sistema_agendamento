@@ -180,3 +180,14 @@ def test_validate_string_max_length():
     from validators import validate_string
     with pytest.raises(ValidationError, match="máximo"):
         validate_string("a" * 201, "nome", max_length=200)
+
+
+def test_validate_email_ok():
+    from validators import validate_email
+    assert validate_email("ana@example.com", "email") == "ana@example.com"
+
+
+def test_validate_email_invalido():
+    from validators import validate_email
+    with pytest.raises(ValidationError, match="email"):
+        validate_email("nao-e-email", "email")

@@ -7,6 +7,7 @@ from dao.professional_dao import ProfissionalDAO
 from dao.worktime_dao import HorariosTrabalhoDAO
 from utils.db import db_cursor
 from utils.rate_limit import limiter
+from mysql.connector import IntegrityError  
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
 
@@ -51,6 +52,9 @@ def registro_cliente():
     if not dados or not all(c in dados for c in campos):
         return jsonify({'erro': 'Campos obrigatórios: nome, email, senha'}), 400
 
+    if not dados['email'] or not dados['email'].strip():
+        return jsonify({'erro': 'Email é obrigatório e não pode ser vazio'}), 400
+
     if UsuarioDAO.buscar_por_email(dados['email']):
         return jsonify({'erro': 'Email já cadastrado'}), 409
 
@@ -67,6 +71,10 @@ def registro_cliente():
                 cliente_id=cliente_id,
                 conn=conn,
             )
+    except IntegrityError as e:
+        if e.errno == 1062:
+            return jsonify({'erro': 'Email já cadastrado'}), 409
+        raise
     except Exception as e:
         return jsonify({'erro': f'Erro ao registrar cliente: {str(e)}'}), 500
 
@@ -86,6 +94,9 @@ def registro_profissional():
     campos = ['nome', 'especialidade', 'email', 'senha']
     if not dados or not all(c in dados for c in campos):
         return jsonify({'erro': 'Campos obrigatórios: nome, especialidade, email, senha'}), 400
+
+    if not dados['email'] or not dados['email'].strip():
+        return jsonify({'erro': 'Email é obrigatório e não pode ser vazio'}), 400
 
     if UsuarioDAO.buscar_por_email(dados['email']):
         return jsonify({'erro': 'Email já cadastrado'}), 409
@@ -123,6 +134,10 @@ def registro_profissional():
                     hora_fim=item['hora_fim'],
                     conn=conn,
                 )
+    except IntegrityError as e:
+        if e.errno == 1062:
+            return jsonify({'erro': 'Email já cadastrado'}), 409
+        raise
     except Exception as e:
         return jsonify({'erro': f'Erro ao registrar profissional: {str(e)}'}), 500
 

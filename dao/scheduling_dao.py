@@ -52,6 +52,12 @@ class AgendamentoDAO:
 
     @staticmethod
     def listar_por_profissional_e_data(profissional_id, data):
+        from datetime import timedelta
+        from utils.datetime_utils import parse_date
+
+        data_obj = parse_date(data)
+        data_fim = data_obj + timedelta(days=1)
+
         conn = get_connection()
         cursor = conn.cursor(dictionary=True)
 
@@ -67,11 +73,11 @@ class AgendamentoDAO:
             JOIN clientes c ON c.id = a.cliente_id
             JOIN servicos s ON s.id = a.servico_id
             WHERE a.profissional_id = %s
-              AND DATE(a.data_hora) = %s
+              AND a.data_hora >= %s AND a.data_hora < %s
             ORDER BY a.data_hora
         """
 
-        cursor.execute(query, (profissional_id, data))
+        cursor.execute(query, (profissional_id, data_obj, data_fim))
         resultados = cursor.fetchall()
 
         cursor.close()
@@ -111,6 +117,12 @@ class AgendamentoDAO:
 
     @staticmethod
     def buscar_do_dia(profissional_id, data):
+        from datetime import timedelta
+        from utils.datetime_utils import parse_date
+
+        data_obj = parse_date(data)
+        data_fim = data_obj + timedelta(days=1)
+
         conn = get_connection()
         cursor = conn.cursor(dictionary=True)
         cursor.execute("""
@@ -118,9 +130,9 @@ class AgendamentoDAO:
             FROM agendamentos a
             JOIN servicos s ON s.id = a.servico_id
             WHERE a.profissional_id = %s
-            AND DATE(a.data_hora) = %s
+            AND a.data_hora >= %s AND a.data_hora < %s
             ORDER BY a.data_hora
-        """, (profissional_id, data))
+        """, (profissional_id, data_obj, data_fim))
         dados = cursor.fetchall()
         cursor.close()
         conn.close()
@@ -227,8 +239,12 @@ class AgendamentoDAO:
 
         params = []
         if data:
-            query += " AND DATE(a.data_hora) = %s"
-            params.append(data)
+            from datetime import timedelta
+            from utils.datetime_utils import parse_date
+            data_obj = parse_date(data)
+            data_fim = data_obj + timedelta(days=1)
+            query += " AND a.data_hora >= %s AND a.data_hora < %s"
+            params.extend([data_obj, data_fim])
         if profissional_id:
             query += " AND a.profissional_id = %s"
             params.append(profissional_id)
@@ -312,17 +328,15 @@ class AgendamentoDAO:
         conn.close()
         
         return result['total'] > 0
+    
     @staticmethod
     def contar_hoje(profissional_id=None):
-        """
-        Retorna o número de agendamentos para a data atual.
-        Se profissional_id for fornecido, conta apenas desse profissional.
-        Caso contrário, conta todos.
-        """
         conn = get_connection()
         cursor = conn.cursor()
         try:
-            query = "SELECT COUNT(*) FROM agendamentos WHERE DATE(data_hora) = CURDATE()"
+            query = ("SELECT COUNT(*) FROM agendamentos "
+                     "WHERE data_hora >= CURDATE() "
+                     "AND data_hora < CURDATE() + INTERVAL 1 DAY")
             params = []
             if profissional_id:
                 query += " AND profissional_id = %s"
@@ -336,17 +350,13 @@ class AgendamentoDAO:
 
     @staticmethod
     def contar_mes(profissional_id=None):
-        """
-        Retorna o número de agendamentos no mês atual.
-        Se profissional_id for fornecido, conta apenas desse profissional.
-        """
         conn = get_connection()
         cursor = conn.cursor()
         try:
             base_query = """
                 SELECT COUNT(*) FROM agendamentos 
-                WHERE YEAR(data_hora) = YEAR(CURDATE()) 
-                AND MONTH(data_hora) = MONTH(CURDATE())
+                WHERE data_hora >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+                AND data_hora < DATE_FORMAT(CURDATE() + INTERVAL 1 MONTH, '%Y-%m-01')
             """
             params = []
             if profissional_id is not None:

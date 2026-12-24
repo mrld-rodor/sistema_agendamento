@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 async function carregarServicos() {
     try {
-        const servicos = await apiFetch('/admin/api/servicos?incluir_inativos=true');
+        const servicos = await apiFetch('/servicos?incluir_inativos=true');
         const tbody = document.getElementById('servicesTableBody');
         if (!tbody) return;
 

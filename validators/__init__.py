@@ -3,6 +3,7 @@ Validadores reutilizáveis para entrada de dados nas rotas.
 """
 from datetime import date, datetime, time
 from typing import Any, Iterable, Optional
+import re as _re    
 
 from utils.datetime_utils import (
     DateTimeParseError,
@@ -183,3 +184,17 @@ def validate_string(
         )
 
     return value
+
+
+_EMAIL_RE = _re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+
+
+def validate_email(value: Any, field_name: str = "email", max_length: int = 200) -> str:
+    """
+    Valida formato de email (regex simples: algo@algo.algo).
+    Rejeita vazio, sem @, sem domínio, espaços.
+    """
+    s = validate_string(value, field_name, max_length=max_length)
+    if not _EMAIL_RE.match(s):
+        raise ValidationError(f"Formato inválido para '{field_name}'")
+    return s

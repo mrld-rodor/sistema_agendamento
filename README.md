@@ -1,95 +1,137 @@
 # Sistema de Agendamento (API)
 
-API simples para gerenciamento de clientes, profissionais, serviços e agendamentos.
-
-## Visão geral
-
-Aplicação Flask que expõe endpoints para autenticação (JWT), gerenciamento de clientes, profissionais, serviços, agendamentos, bloqueios e rotas administrativas. Também serve um frontend básico nas rotas HTML em `templates/`.
+API Flask para gerenciamento de clientes, profissionais, serviços e agendamentos.
 
 ## Requisitos
 
 - Python 3.8+
-- Dependências em `requirements.txt` (instale com `pip install -r requirements.txt`).
+- MySQL/MariaDB
+- Dependências em `requirements.txt`
 
-## Instalação rápida
-
-1. Criar e ativar um ambiente virtual:
+## Instalação
 
 ```bash
 python3 -m venv venv
 source venv/bin/activate
-```
-
-2. Instalar dependências:
-
-```bash
 pip install -r requirements.txt
-```
 
-## Configuração (variáveis de ambiente)
+Configuração
 
-Defina as variáveis antes de rodar a aplicação:
+Variáveis de ambiente necessárias:
+bash
 
-- `DB_HOST` — host do banco de dados (MySQL/MariaDB)
-- `DB_NAME` — nome do banco de dados
-- `DB_USER` — usuário do banco
-- `DB_PASSWORD` — senha do banco
-- `DB_PORT` — porta (opcional, padrão 3306)
-- `JWT_SECRET_KEY` — chave secreta para JWT (opcional; há um valor padrão de desenvolvimento)
-
-Exemplo (Linux/macOS):
-
-```bash
 export DB_HOST=localhost
 export DB_NAME=sistema_agendamento
 export DB_USER=root
 export DB_PASSWORD=senha
-export JWT_SECRET_KEY=minha_chave_secreta
-```
+export JWT_SECRET_KEY=sua_chave_secreta_aqui
 
-## Rodando a aplicação
+Produção: defina FLASK_ENV=production — o app exige JWT_SECRET_KEY (não sobe sem ela) e desativa o modo debug.
 
-Com o ambiente ativado e variáveis definidas, execute:
+Variáveis opcionais: DB_PORT (padrão 3306), JWT_ACCESS_TOKEN_EXPIRES_MINUTES (padrão 60), FLASK_DEBUG (padrão false).
+Rodando
+bash
 
-```bash
 python app.py
-```
 
-Por padrão a aplicação roda em modo de desenvolvimento (`debug=True`).
+Em produção:
+bash
 
-## Endpoints principais
+FLASK_ENV=production gunicorn -w 4 -b 0.0.0.0:8000 app:app
 
-- `POST /auth/login` — autenticação (recebe `email` e `senha`, retorna `access_token`).
-- `GET /auth/me` — retorna dados do usuário autenticado (JWT requerido).
-- `POST /auth/registro/cliente` — registra cliente + usuário.
-- `POST /auth/registro/profissional` — registra profissional + usuário.
+Testes
+bash
 
-Blueprints (prefixos de API):
+pytest tests/ -v
 
-- `/clientes` — endpoints de clientes
-- `/profissionais` — endpoints de profissionais
-- `/servicos` — endpoints de serviços
-- `/agendamentos` — endpoints de agendamentos
-- `/admin` — endpoints administrativos
-- `/bloqueios` — gerenciamento de dias/horários bloqueados
+Endpoints principais
 
-Observação: muitas rotas exigem JWT (token) para operações protegidas.
+Auth
 
-## Banco de dados
+    POST /auth/login — retorna access_token JWT
 
-O projeto usa MySQL/MariaDB via `mysql-connector-python`. A conexão é configurada em `utils/config.py` e usada em `database/connection.py`.
+    GET /auth/me — dados do usuário logado
 
-## Estrutura resumida
+    POST /auth/registro/cliente — cria cliente + usuário
 
-- `app.py` — ponto de entrada e registro de blueprints
-- `routes/` — blueprints das rotas (auth, clientes, profissionais, etc.)
-- `dao/` — acesso a dados (CRUD para entidades)
-- `templates/` e `static/` — frontend servido pela app
-- `utils/` — configurações e decoradores
+    POST /auth/registro/profissional — cria profissional + usuário + jornada (admin)
 
-## Observações finais
+Recursos (CRUD básico em /clientes, /profissionais, /servicos)
 
-- Este README é um guia rápido. Para detalhes sobre cada endpoint consulte os arquivos em `routes/` e os DAOs em `dao/`.
-- Para produção, ajuste `JWT_SECRET_KEY`, desative `debug` e use um servidor WSGI (gunicorn/uwsgi) e TLS/SSL.
+    /clientes/me/appointments — agendamentos do cliente logado
 
----
+    /profissionais/<id>/bloqueios — bloqueios de um profissional
+
+Agendamentos
+
+    POST /agendamentos — cria agendamento
+
+    GET /agendamentos?profissional_id=&data= — agenda do dia
+
+    GET /agendamentos/horarios-livres?profissional_id=&data= — horários disponíveis
+
+    GET /agendamentos/semana, /agendamentos/mes, /agendamentos/mes-completo — visões
+
+    DELETE /agendamentos/<id> — cancela
+
+Bloqueios (/bloqueios/*)
+
+    POST /bloqueios/bloquear-dia — bloqueia dia inteiro
+
+    POST /bloqueios/bloquear-horario — bloqueia horário específico
+
+    POST /bloqueios/bloquear-periodo — bloqueia período (férias)
+
+    POST /bloqueios/recorrente — bloqueio semanal recorrente
+
+    GET /bloqueios/todos?profissional_id=&data= — lista todos os bloqueios
+
+    DELETE /bloqueios/apagar-dia/<id>, /apagar-horario/<id>, /recorrente/<id> — remove
+
+Admin (/admin/*)
+
+    GET /admin/agendamentos — listagem ampla (opcional filtros)
+
+    PUT /admin/agendamentos/<id>/remarcar — remarca
+
+    GET /admin/status/* — estatísticas do dashboard
+
+    GET /admin/api/clientes — lista de clientes (para selects admin)
+
+Frontend (HTML servido pelo Flask)
+
+    / — landing
+
+    /auth/login, /auth/register
+
+    /client/dashboard, /client/new-appointment
+
+    /professional/dashboard, /professional/settings, /professional/blocks
+
+    /admin/dashboard, /admin/clients, /admin/professionals, /admin/services, /admin/appointments, /admin/blocks
+
+A maioria das rotas de API exige JWT (Authorization: Bearer <token>).
+Estrutura
+text
+
+app.py                  # entry point + blueprints
+dao/                    # acesso a dados (MySQL)
+routes/                 # blueprints Flask (API)
+services/               # lógica de negócio (cálculo de horários livres)
+utils/                  # helpers (data/hora, db_cursor, config, validators, error handlers)
+validators/             # validação de entrada reutilizável
+templates/              # HTML (Jinja2)
+static/js/              # JS (apiFetch + lógica por página)
+tests/                  # 171 testes
+
+Notas de produção
+
+    JWT_SECRET_KEY com ≥ 32 bytes (secrets.token_urlsafe(48) é uma boa)
+
+    Servidor WSGI: gunicorn (Procfile incluso)
+
+    HTTPS obrigatório (HSTS só faz sentido com HTTPS)
+
+    Multi-worker: defina RATELIMIT_STORAGE_URI=redis://... (senão cada worker tem contador próprio)
+
+    Timezone: Flask e MySQL devem rodar no fuso do negócio (ex: Europe/Lisbon)

@@ -14,7 +14,7 @@ async function carregarProfissionais() {
             return;
         }
 
-        const profissionais = await apiFetch('/admin/api/profissionais?incluir_inativos=true');
+        const profissionais = await apiFetch('/profissionais?incluir_inativos=true');
         const tbody = document.getElementById('profissionaisTableBody');
         if (!tbody) return;
 

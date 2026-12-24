@@ -6,12 +6,14 @@ from dao.client_dao import ClienteDAO
 from dao.scheduling_dao import AgendamentoDAO
 from dao.user_dao import UsuarioDAO
 from utils.decorators import admin_required
+from mysql.connector import IntegrityError
 from validators import (
     ValidationError,
     require_json_object,
     validate_required,
     validate_string,
 )
+
 
 clientes_bp = Blueprint("clientes", __name__)
 
@@ -29,26 +31,23 @@ def criar_cliente():
     telefone = data.get('telefone')
     if email is not None:
         email = validate_string(email, 'email', allow_empty=True, max_length=200)
+        if email == '':
+            email = None
     if telefone is not None:
         telefone = validate_string(telefone, 'telefone', allow_empty=True, max_length=50)
+        if telefone == '':
+            telefone = None
 
     try:
         cliente_id = ClienteDAO.criar(nome, email, telefone)
+    except IntegrityError as e:
+        if e.errno == 1062:
+            return jsonify({"erro": "Email já cadastrado para outro cliente"}), 409
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao criar cliente: {str(e)}"}), 500
 
     return jsonify({"id": cliente_id}), 201
-
-
-@clientes_bp.route("", methods=["GET"])
-@jwt_required()
-@admin_required
-def listar_clientes():
-    try:
-        clientes = ClienteDAO.listar()
-    except Exception as e:
-        return jsonify({"erro": f"Erro ao listar clientes: {str(e)}"}), 500
-    return jsonify(clientes), 200
 
 
 @clientes_bp.route('/<int:id>', methods=['GET'])
@@ -104,8 +103,12 @@ def atualizar_cliente(id):
             validate_string(data['nome'], 'nome', max_length=200)
         if 'email' in data and data['email'] is not None:
             validate_string(data['email'], 'email', allow_empty=True, max_length=200)
+            if data['email'] == '':
+                data['email'] = None
         if 'telefone' in data and data['telefone'] is not None:
             validate_string(data['telefone'], 'telefone', allow_empty=True, max_length=50)
+            if data['telefone'] == '':
+                data['telefone'] = None
 
         sucesso = ClienteDAO.atualizar(id, data)
 
@@ -115,6 +118,10 @@ def atualizar_cliente(id):
         return jsonify({'mensagem': 'Cliente atualizado com sucesso'}), 200
 
     except ValidationError:
+        raise
+    except IntegrityError as e:
+        if e.errno == 1062:
+            return jsonify({'erro': 'Este email já pertence a outro cliente'}), 409
         raise
     except Exception as e:
         logger.error(f"Erro ao atualizar cliente: {str(e)}")
@@ -127,6 +134,13 @@ def atualizar_cliente(id):
 def deletar_cliente(id):
     try:
         sucesso = ClienteDAO.deletar(id)
+    except IntegrityError as e:
+        if e.errno == 1451:
+            return jsonify({
+                "erro": "Cliente possui agendamentos e não pode ser removido. "
+                        "Cancele os agendamentos primeiro."
+            }), 409
+        raise  # outro tipo de erro de integridade — deixa o handler global pegar
     except Exception as e:
         return jsonify({"erro": f"Erro ao deletar cliente: {str(e)}"}), 500
 

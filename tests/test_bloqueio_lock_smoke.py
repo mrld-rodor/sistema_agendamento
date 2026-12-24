@@ -4,7 +4,6 @@ from flask import Flask
 from flask_jwt_extended import JWTManager, create_access_token
 
 from routes.blocked_routes import bloqueios_bp
-from routes.admin_routes import admin_bp
 from utils.error_handlers import register_error_handlers
 
 
@@ -15,7 +14,6 @@ def app():
     a.config['JWT_SECRET_KEY'] = 'test-secret-key-for-tests-only-32bytes-minimum'
     JWTManager(a)
     a.register_blueprint(bloqueios_bp, url_prefix='/bloqueios')
-    a.register_blueprint(admin_bp, url_prefix='/admin')
     register_error_handlers(a)
     return a
 
@@ -67,20 +65,6 @@ def _mock_admin(monkeypatch):
      {'profissional_id': 1, 'data_inicio': '2024-05-10', 'data_fim': '2024-05-12'},
      'bloquear_periodo'),
     ('/bloqueios/recorrente',
-     {'profissional_id': 1, 'dia_semana': 0,
-      'hora_inicio': '08:00', 'hora_fim': '12:00'},
-     'criar_bloqueio_recorrente'),
-    ('/admin/bloquear-dia',
-     {'profissional_id': 1, 'data': '2024-05-10'},
-     'bloquear_dia'),
-    ('/admin/bloquear-horario',
-     {'profissional_id': 1, 'data': '2024-05-10',
-      'hora_inicio': '08:00', 'hora_fim': '12:00'},
-     'bloquear_horario'),
-    ('/admin/bloquear-periodo',
-     {'profissional_id': 1, 'data_inicio': '2024-05-10', 'data_fim': '2024-05-12'},
-     'bloquear_periodo'),
-    ('/admin/bloqueios/recorrente',
      {'profissional_id': 1, 'dia_semana': 0,
       'hora_inicio': '08:00', 'hora_fim': '12:00'},
      'criar_bloqueio_recorrente'),

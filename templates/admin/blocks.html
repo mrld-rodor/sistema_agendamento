@@ -2,32 +2,174 @@
 <html lang="pt">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bloqueios - Admin</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <title>Admin - Bloqueios</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
-<body class="bg-gray-100">
-    <!-- Navbar -->
-    {% set page_title = 'Admin Panel - Bloqueios' %}
+<body class="bg-gray-100 min-h-screen">
+    <!-- Navbar superior com links para as seções admin -->
+    {% set page_title = 'Admin Panel' %}
 {% include 'admin/_header.html' %}
 
-    <!-- Conteúdo principal -->
-    <main class="p-4">
-        <h2 class="text-2xl font-bold mb-4">Gerenciar Bloqueios</h2>
+    <div class="max-w-4xl mx-auto p-6">
+        <h1 class="text-2xl font-bold mb-4">Gerenciar Bloqueios</h1>
 
-        <!-- Seleção de profissional -->
-        <div class="bg-white p-4 rounded shadow mb-4">
-            <label class="block text-gray-700 mb-2">Profissional</label>
-            <select id="profissionalSelect" class="w-full md:w-1/2 border rounded px-3 py-2">
-                <option value="">Carregando...</option>
+        <div class="mb-6">
+            <label class="block text-sm font-medium mb-1">Profissional</label>
+            <select id="profissionalSelect" class="p-2 border rounded w-full">
+                <option value="">Selecione um profissional...</option>
             </select>
         </div>
 
-        <!-- Lista de bloqueios -->
-        <div id="blocksContainer" class="bg-white p-4 rounded shadow">
+        <!-- Lista de bloqueios existentes -->
+        <div id="blocksContainer" class="bg-white p-4 rounded shadow mb-6">
             <p class="text-gray-500">Selecione um profissional para ver os bloqueios.</p>
         </div>
-    </main>
+
+        <!-- Formulários de criação -->
+        <h2 class="text-xl font-bold mb-3">Criar novo bloqueio</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+
+            <!-- Dia inteiro -->
+            <form id="blockDayForm" class="bg-white p-4 rounded shadow">
+                <h3 class="font-semibold mb-2">Dia inteiro</h3>
+                <input type="date" id="blockDayDate" class="w-full p-2 border rounded mb-2" required>
+                <input type="text" id="blockDayReason" class="w-full p-2 border rounded mb-2" placeholder="Motivo (opcional)">
+                <button type="submit" class="bg-blue-500 text-white px-4 py-2 rounded">Bloquear dia</button>
+            </form>
+
+            <!-- Horário específico -->
+            <form id="blockTimeForm" class="bg-white p-4 rounded shadow">
+                <h3 class="font-semibold mb-2">Horário específico</h3>
+                <input type="date" id="blockTimeDate" class="w-full p-2 border rounded mb-2" required>
+                <div class="flex gap-2 mb-2">
+                    <input type="time" id="blockTimeStart" class="w-1/2 p-2 border rounded" required>
+                    <input type="time" id="blockTimeEnd" class="w-1/2 p-2 border rounded" required>
+                </div>
+                <input type="text" id="blockTimeReason" class="w-full p-2 border rounded mb-2" placeholder="Motivo (opcional)">
+                <button type="submit" class="bg-blue-500 text-white px-4 py-2 rounded">Bloquear horário</button>
+            </form>
+
+            <!-- Período -->
+            <form id="periodBlockForm" class="bg-white p-4 rounded shadow">
+                <h3 class="font-semibold mb-2">Período (férias)</h3>
+                <input type="date" id="periodStart" class="w-full p-2 border rounded mb-2" required>
+                <input type="date" id="periodEnd" class="w-full p-2 border rounded mb-2" required>
+                <input type="text" id="periodReason" class="w-full p-2 border rounded mb-2" placeholder="Motivo (opcional)">
+                <button type="submit" class="bg-blue-500 text-white px-4 py-2 rounded">Bloquear período</button>
+            </form>
+
+            <!-- Recorrente -->
+            <form id="recurringBlockForm" class="bg-white p-4 rounded shadow">
+                <h3 class="font-semibold mb-2">Recorrente (semanal)</h3>
+                <select id="recurringDay" class="w-full p-2 border rounded mb-2" required>
+                    <option value="0">Segunda</option>
+                    <option value="1">Terça</option>
+                    <option value="2">Quarta</option>
+                    <option value="3">Quinta</option>
+                    <option value="4">Sexta</option>
+                    <option value="5">Sábado</option>
+                    <option value="6">Domingo</option>
+                </select>
+                <div class="flex gap-2 mb-2">
+                    <input type="time" id="recurringStart" class="w-1/2 p-2 border rounded" required>
+                    <input type="time" id="recurringEnd" class="w-1/2 p-2 border rounded" required>
+                </div>
+                <div class="flex gap-2 mb-2">
+                    <input type="date" id="recurringStartDate" class="w-1/2 p-2 border rounded">
+                    <input type="date" id="recurringEndDate" class="w-1/2 p-2 border rounded">
+                </div>
+                <input type="text" id="recurringReason" class="w-full p-2 border rounded mb-2" placeholder="Motivo (opcional)">
+                <button type="submit" class="bg-blue-500 text-white px-4 py-2 rounded">Bloquear recorrente</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal de edição de DIA -->
+    <div id="editDiaModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded shadow-lg w-96">
+            <h3 class="text-lg font-bold mb-4">Editar Dia Bloqueado</h3>
+            <input type="hidden" id="editDiaId">
+            <label class="block text-sm mb-1">Data</label>
+            <input type="date" id="editDiaData" class="w-full p-2 border rounded mb-3" required>
+            <label class="block text-sm mb-1">Motivo</label>
+            <input type="text" id="editDiaMotivo" class="w-full p-2 border rounded mb-4">
+            <div class="flex justify-end gap-2">
+                <button onclick="fecharModal('editDiaModal')" class="px-4 py-2 border rounded">Cancelar</button>
+                <button onclick="salvarEditDia()" class="px-4 py-2 bg-blue-500 text-white rounded">Salvar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de edição de HORÁRIO -->
+    <div id="editHorarioModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded shadow-lg w-96">
+            <h3 class="text-lg font-bold mb-4">Editar Horário Bloqueado</h3>
+            <input type="hidden" id="editHorarioId">
+            <label class="block text-sm mb-1">Data</label>
+            <input type="date" id="editHorarioData" class="w-full p-2 border rounded mb-3" required>
+            <div class="flex gap-2 mb-3">
+                <div class="w-1/2">
+                    <label class="block text-sm mb-1">Início</label>
+                    <input type="time" id="editHorarioStart" class="w-full p-2 border rounded" required>
+                </div>
+                <div class="w-1/2">
+                    <label class="block text-sm mb-1">Fim</label>
+                    <input type="time" id="editHorarioEnd" class="w-full p-2 border rounded" required>
+                </div>
+            </div>
+            <label class="block text-sm mb-1">Motivo</label>
+            <input type="text" id="editHorarioMotivo" class="w-full p-2 border rounded mb-4">
+            <div class="flex justify-end gap-2">
+                <button onclick="fecharModal('editHorarioModal')" class="px-4 py-2 border rounded">Cancelar</button>
+                <button onclick="salvarEditHorario()" class="px-4 py-2 bg-blue-500 text-white rounded">Salvar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de edição de RECORRENTE -->
+    <div id="editRecorrenteModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+        <div class="bg-white p-6 rounded shadow-lg w-96">
+            <h3 class="text-lg font-bold mb-4">Editar Bloqueio Recorrente</h3>
+            <input type="hidden" id="editRecorrenteId">
+            <label class="block text-sm mb-1">Dia da semana</label>
+            <select id="editRecorrenteDia" class="w-full p-2 border rounded mb-3" required>
+                <option value="0">Segunda</option>
+                <option value="1">Terça</option>
+                <option value="2">Quarta</option>
+                <option value="3">Quinta</option>
+                <option value="4">Sexta</option>
+                <option value="5">Sábado</option>
+                <option value="6">Domingo</option>
+            </select>
+            <div class="flex gap-2 mb-3">
+                <div class="w-1/2">
+                    <label class="block text-sm mb-1">Início</label>
+                    <input type="time" id="editRecorrenteStart" class="w-full p-2 border rounded" required>
+                </div>
+                <div class="w-1/2">
+                    <label class="block text-sm mb-1">Fim</label>
+                    <input type="time" id="editRecorrenteEnd" class="w-full p-2 border rounded" required>
+                </div>
+            </div>
+            <div class="flex gap-2 mb-3">
+                <div class="w-1/2">
+                    <label class="block text-sm mb-1">Data início (opcional)</label>
+                    <input type="date" id="editRecorrenteStartDate" class="w-full p-2 border rounded">
+                </div>
+                <div class="w-1/2">
+                    <label class="block text-sm mb-1">Data fim (opcional)</label>
+                    <input type="date" id="editRecorrenteEndDate" class="w-full p-2 border rounded">
+                </div>
+            </div>
+            <label class="block text-sm mb-1">Motivo</label>
+            <input type="text" id="editRecorrenteMotivo" class="w-full p-2 border rounded mb-4">
+            <div class="flex justify-end gap-2">
+                <button onclick="fecharModal('editRecorrenteModal')" class="px-4 py-2 border rounded">Cancelar</button>
+                <button onclick="salvarEditRecorrente()" class="px-4 py-2 bg-blue-500 text-white rounded">Salvar</button>
+            </div>
+        </div>
+    </div>
 
     <script src="{{ url_for('static', filename='js/api.js') }}"></script>
     <script src="{{ url_for('static', filename='js/admin/admin.js') }}"></script>

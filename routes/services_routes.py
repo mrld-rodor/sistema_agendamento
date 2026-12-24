@@ -2,6 +2,7 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import jwt_required
 from dao.service_dao import ServicoDAO
 from utils.decorators import admin_required
+from mysql.connector import IntegrityError
 from validators import (
     ValidationError,
     require_json_object,
@@ -140,6 +141,13 @@ def atualizar_servico(id):
 def deletar_servico(id):
     try:
         sucesso = ServicoDAO.deletar(id)
+    except IntegrityError as e:
+        if e.errno == 1451:
+            return jsonify({
+                "erro": "Serviço possui agendamentos e não pode ser removido. "
+                        "Desative-o em vez de excluir (PUT ativo=false)."
+            }), 409
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao deletar serviço: {str(e)}"}), 500
 

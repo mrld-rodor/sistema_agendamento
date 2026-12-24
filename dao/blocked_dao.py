@@ -449,3 +449,51 @@ class BloqueioDAO:
         cursor.close()
         conn.close()
         return False
+
+
+    @staticmethod
+    def atualizar_dia(bloqueio_id, data, motivo=None):
+        """Atualiza data e motivo de um bloqueio de dia inteiro."""
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE dias_bloqueados
+            SET data = %s, motivo = %s
+            WHERE id = %s
+        """, (data, motivo, bloqueio_id))
+        conn.commit()
+        cursor.close()
+        conn.close()
+
+
+    @staticmethod
+    def atualizar_horario(bloqueio_id, data, hora_inicio, hora_fim, motivo=None):
+        """Atualiza data, horário e motivo de um bloqueio de horário."""
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE horarios_bloqueados
+            SET data = %s, hora_inicio = %s, hora_fim = %s, motivo = %s
+            WHERE id = %s
+        """, (data, hora_inicio, hora_fim, motivo, bloqueio_id))
+        conn.commit()
+        cursor.close()
+        conn.close()
+
+
+    @staticmethod
+    def atualizar_recorrente(bloqueio_id, dia_semana, hora_inicio, hora_fim,
+                             data_inicio=None, data_fim=None, motivo=None):
+        """Atualiza um bloqueio recorrente."""
+        conn = get_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE bloqueios_recorrentes
+            SET dia_semana = %s, hora_inicio = %s, hora_fim = %s,
+                data_inicio = %s, data_fim = %s, motivo = %s
+            WHERE id = %s
+        """, (dia_semana, hora_inicio, hora_fim,
+              data_inicio, data_fim, motivo, bloqueio_id))
+        conn.commit()
+        cursor.close()
+        conn.close()

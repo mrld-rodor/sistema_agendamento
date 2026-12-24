@@ -16,18 +16,20 @@ const API_BASE = '';
  * @throws {Error} - Lança erro com mensagem da API ou mensagem genérica
  */
 async function apiFetch(endpoint, options = {}) {
+    // Opção skipAuthRedirect: para endpoints PÚBLICOS — 401 não deve redirecionar para login
+    const { skipAuthRedirect, ...fetchOptions } = options;
     const token = localStorage.getItem('token');
     const headers = {
         'Content-Type': 'application/json',
         ...(token && { 'Authorization': `Bearer ${token}` }),
-        ...options.headers
+        ...fetchOptions.headers
     };
-    const response = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
+    const response = await fetch(`${API_BASE}${endpoint}`, { ...fetchOptions, headers });
     const data = await response.json();
-    
+
     if (!response.ok) {
-        // Se for erro 401 (não autorizado), faz logout automático
-        if (response.status === 401) {
+        // 401 no login OU em endpoint público (skipAuthRedirect) não é "sessão expirada"
+        if (response.status === 401 && endpoint !== '/auth/login' && !skipAuthRedirect) {
             localStorage.removeItem('token');
             localStorage.removeItem('tipo');
             window.location.href = '/auth/login';

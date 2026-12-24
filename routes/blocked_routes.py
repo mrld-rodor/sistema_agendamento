@@ -5,6 +5,7 @@ from flask_jwt_extended import get_jwt_identity, jwt_required
 from dao.blocked_dao import BloqueioDAO
 from dao.user_dao import UsuarioDAO
 from utils.db import db_cursor
+from mysql.connector import IntegrityError
 from validators import (
     ValidationError,
     require_json_object,
@@ -43,7 +44,6 @@ def bloquear_dia():
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        # C3.c: FOR UPDATE no profissional serializa contra bookings concorrentes
         with db_cursor() as (conn, cur):
             cur.execute(
                 "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
@@ -181,60 +181,6 @@ def listar_todos_bloqueios():
         return jsonify({'erro': 'Erro interno no servidor'}), 500
 
 
-# -------------------- DIAS BLOQUEADOS --------------------
-@bloqueios_bp.route('/dias-bloqueados', methods=['GET'])
-@jwt_required()
-def dias_bloqueados():
-    try:
-        profissional_id = request.args.get('profissional_id', type=int)
-        data = request.args.get('data')
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
-            return jsonify({'erro': 'Usuário não encontrado'}), 404
-
-        if usuario['tipo'] == 'admin':
-            if not profissional_id:
-                return jsonify({'erro': 'Informe profissional_id'}), 400
-            dados = BloqueioDAO.dias_bloqueados(profissional_id, data)
-        elif usuario['tipo'] == 'profissional':
-            dados = BloqueioDAO.dias_bloqueados(usuario['profissional_id'], data)
-        else:
-            return jsonify({'erro': 'Acesso negado'}), 403
-
-        return jsonify(dados), 200
-    except Exception as e:
-        logger.error(f"Erro em GET /bloqueios/dias-bloqueados: {str(e)}")
-        return jsonify({'erro': 'Erro interno no servidor'}), 500
-
-
-# -------------------- HORÁRIOS BLOQUEADOS --------------------
-@bloqueios_bp.route('/horarios-bloqueados', methods=['GET'])
-@jwt_required()
-def horarios_bloqueados():
-    try:
-        profissional_id = request.args.get('profissional_id', type=int)
-        data = request.args.get('data')
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
-            return jsonify({'erro': 'Usuário não encontrado'}), 404
-
-        if usuario['tipo'] == 'admin':
-            if not profissional_id:
-                return jsonify({'erro': 'Informe profissional_id'}), 400
-            dados = BloqueioDAO.horarios_bloqueados_do_dia(profissional_id, data)
-        elif usuario['tipo'] == 'profissional':
-            dados = BloqueioDAO.horarios_bloqueados_do_dia(usuario['profissional_id'], data)
-        else:
-            return jsonify({'erro': 'Acesso negado'}), 403
-
-        return jsonify(dados), 200
-    except Exception as e:
-        logger.error(f"Erro em GET /bloqueios/horarios-bloqueados: {str(e)}")
-        return jsonify({'erro': 'Erro interno no servidor'}), 500
-
-
 # -------------------- APAGAR DIA --------------------
 @bloqueios_bp.route('/apagar-dia/<int:bloqueio_id>', methods=['DELETE'])
 @jwt_required()
@@ -351,33 +297,6 @@ def criar_bloqueio_recorrente():
         return jsonify({'erro': 'Erro interno no servidor'}), 500
 
 
-# -------------------- LISTAR BLOQUEIOS RECORRENTES --------------------
-@bloqueios_bp.route('/recorrentes', methods=['GET'])
-@jwt_required()
-def listar_bloqueios_recorrentes():
-    try:
-        profissional_id = request.args.get('profissional_id', type=int)
-        data_ref = request.args.get('data')
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
-            return jsonify({'erro': 'Usuário não encontrado'}), 404
-
-        if usuario['tipo'] == 'admin':
-            if not profissional_id:
-                return jsonify({'erro': 'Informe profissional_id'}), 400
-            bloqueios = BloqueioDAO.listar_bloqueios_recorrentes(profissional_id, data_ref)
-        elif usuario['tipo'] == 'profissional':
-            bloqueios = BloqueioDAO.listar_bloqueios_recorrentes(usuario['profissional_id'], data_ref)
-        else:
-            return jsonify({'erro': 'Acesso negado'}), 403
-
-        return jsonify(bloqueios), 200
-    except Exception as e:
-        logger.error(f"Erro em GET /bloqueios/recorrentes: {str(e)}")
-        return jsonify({'erro': 'Erro interno no servidor'}), 500
-
-
 # -------------------- DELETAR BLOQUEIO RECORRENTE --------------------
 @bloqueios_bp.route('/recorrente/<int:bloqueio_id>', methods=['DELETE'])
 @jwt_required()
@@ -404,4 +323,133 @@ def deletar_bloqueio_recorrente(bloqueio_id):
         logger.error(f"Erro em DELETE /bloqueios/recorrente/{bloqueio_id}: {str(e)}")
         return jsonify({'erro': 'Erro interno no servidor'}), 500
 
-    
+# -------------------- ATUALIZAR BLOQUEIO DE DIA --------------------
+@bloqueios_bp.route('/dia/<int:bloqueio_id>', methods=['PUT'])
+@jwt_required()
+def atualizar_bloqueio_dia(bloqueio_id):
+    try:
+        user_id = get_jwt_identity()
+        usuario = UsuarioDAO.buscar_por_id(user_id)
+        if not usuario:
+            return jsonify({'erro': 'Usuário não encontrado'}), 404
+
+        bloqueio = BloqueioDAO.buscar_bloqueio_dia_por_id(bloqueio_id)
+        if not bloqueio:
+            return jsonify({'erro': 'Bloqueio não encontrado'}), 404
+
+        if usuario['tipo'] == 'admin':
+            pass
+        elif usuario['tipo'] == 'profissional' and bloqueio['profissional_id'] == usuario.get('profissional_id'):
+            pass
+        else:
+            return jsonify({'erro': 'Acesso negado'}), 403
+
+        data = request.get_json(silent=True)
+        require_json_object(data)
+        validate_required(data, ['data'])
+        data_bloqueio = validate_date(data['data'], 'data')
+
+        BloqueioDAO.atualizar_dia(bloqueio_id, data_bloqueio, data.get('motivo'))
+
+        return jsonify({'mensagem': 'Bloqueio atualizado com sucesso'}), 200
+    except IntegrityError as e:
+        if e.errno == 1062:
+            return jsonify({'erro': 'Já existe um bloqueio para essa data'}), 409
+        raise
+    except ValidationError:
+        raise
+    except Exception as e:
+        logger.error(f"Erro em PUT /bloqueios/dia/{bloqueio_id}: {str(e)}")
+        return jsonify({'erro': 'Erro interno no servidor'}), 500
+
+
+# -------------------- ATUALIZAR BLOQUEIO DE HORÁRIO --------------------
+@bloqueios_bp.route('/horario/<int:bloqueio_id>', methods=['PUT'])
+@jwt_required()
+def atualizar_bloqueio_horario(bloqueio_id):
+    try:
+        user_id = get_jwt_identity()
+        usuario = UsuarioDAO.buscar_por_id(user_id)
+        if not usuario:
+            return jsonify({'erro': 'Usuário não encontrado'}), 404
+
+        bloqueio = BloqueioDAO.buscar_bloqueio_horario_por_id(bloqueio_id)
+        if not bloqueio:
+            return jsonify({'erro': 'Bloqueio não encontrado'}), 404
+
+        if usuario['tipo'] == 'admin':
+            pass
+        elif usuario['tipo'] == 'profissional' and bloqueio['profissional_id'] == usuario.get('profissional_id'):
+            pass
+        else:
+            return jsonify({'erro': 'Acesso negado'}), 403
+
+        data = request.get_json(silent=True)
+        require_json_object(data)
+        validate_required(data, ['data', 'hora_inicio', 'hora_fim'])
+        data_bloqueio = validate_date(data['data'], 'data')
+        hora_inicio = validate_time(data['hora_inicio'], 'hora_inicio')
+        hora_fim = validate_time(data['hora_fim'], 'hora_fim')
+        validate_time_range(hora_inicio, hora_fim)
+
+        BloqueioDAO.atualizar_horario(
+            bloqueio_id, data_bloqueio, hora_inicio, hora_fim, data.get('motivo')
+        )
+
+        return jsonify({'mensagem': 'Bloqueio atualizado com sucesso'}), 200
+    except ValidationError:
+        raise
+    except Exception as e:
+        logger.error(f"Erro em PUT /bloqueios/horario/{bloqueio_id}: {str(e)}")
+        return jsonify({'erro': 'Erro interno no servidor'}), 500
+
+
+# -------------------- ATUALIZAR BLOQUEIO RECORRENTE --------------------
+@bloqueios_bp.route('/recorrente/<int:bloqueio_id>', methods=['PUT'])
+@jwt_required()
+def atualizar_bloqueio_recorrente(bloqueio_id):
+    try:
+        user_id = get_jwt_identity()
+        usuario = UsuarioDAO.buscar_por_id(user_id)
+        if not usuario:
+            return jsonify({'erro': 'Usuário não encontrado'}), 404
+
+        bloqueio = BloqueioDAO.buscar_bloqueio_recorrente_por_id(bloqueio_id)
+        if not bloqueio:
+            return jsonify({'erro': 'Bloqueio não encontrado'}), 404
+
+        if usuario['tipo'] == 'admin':
+            pass
+        elif usuario['tipo'] == 'profissional' and bloqueio['profissional_id'] == usuario.get('profissional_id'):
+            pass
+        else:
+            return jsonify({'erro': 'Acesso negado'}), 403
+
+        data = request.get_json(silent=True)
+        require_json_object(data)
+        validate_required(data, ['dia_semana', 'hora_inicio', 'hora_fim'])
+        dia_semana = validate_int(data['dia_semana'], 'dia_semana', min=0, max=6)
+        hora_inicio = validate_time(data['hora_inicio'], 'hora_inicio')
+        hora_fim = validate_time(data['hora_fim'], 'hora_fim')
+        validate_time_range(hora_inicio, hora_fim)
+
+        data_inicio = None
+        if data.get('data_inicio') is not None:
+            data_inicio = validate_date(data['data_inicio'], 'data_inicio')
+        data_fim = None
+        if data.get('data_fim') is not None:
+            data_fim = validate_date(data['data_fim'], 'data_fim')
+        if data_inicio and data_fim:
+            validate_date_range(data_inicio, data_fim)
+
+        BloqueioDAO.atualizar_recorrente(
+            bloqueio_id, dia_semana, hora_inicio, hora_fim,
+            data_inicio, data_fim, data.get('motivo')
+        )
+
+        return jsonify({'mensagem': 'Bloqueio atualizado com sucesso'}), 200
+    except ValidationError:
+        raise
+    except Exception as e:
+        logger.error(f"Erro em PUT /bloqueios/recorrente/{bloqueio_id}: {str(e)}")
+        return jsonify({'erro': 'Erro interno no servidor'}), 500

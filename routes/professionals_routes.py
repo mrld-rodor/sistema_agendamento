@@ -6,6 +6,7 @@ from dao.blocked_dao import BloqueioDAO
 from dao.professional_dao import ProfissionalDAO
 from dao.user_dao import UsuarioDAO
 from utils.decorators import admin_required
+from mysql.connector import IntegrityError  
 from validators import (
     ValidationError,
     require_json_object,
@@ -32,8 +33,12 @@ def criar_profissional():
     telefone = data.get('telefone')
     if email is not None:
         email = validate_string(email, 'email', allow_empty=True, max_length=200)
+        if email == '':
+            email = None
     if telefone is not None:
         telefone = validate_string(telefone, 'telefone', allow_empty=True, max_length=50)
+        if telefone == '':
+            telefone = None
     intervalo_minutos = validate_int(
         data.get('intervalo_minutos', 15), 'intervalo_minutos', min=0, max=120
     )
@@ -46,6 +51,10 @@ def criar_profissional():
             telefone=telefone,
             intervalo_minutos=intervalo_minutos
         )
+    except IntegrityError as e:
+        if e.errno == 1062:
+            return jsonify({"erro": "Email já cadastrado para outro profissional"}), 409
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao criar profissional: {str(e)}"}), 500
 
@@ -108,8 +117,12 @@ def atualizar_profissional(id):
             validate_string(data['especialidade'], 'especialidade', max_length=200)
         if 'email' in data and data['email'] is not None:
             validate_string(data['email'], 'email', allow_empty=True, max_length=200)
+            if data['email'] == '':
+                data['email'] = None
         if 'telefone' in data and data['telefone'] is not None:
             validate_string(data['telefone'], 'telefone', allow_empty=True, max_length=50)
+            if data['telefone'] == '':
+                data['telefone'] = None
         if 'intervalo_minutos' in data:
             validate_int(data['intervalo_minutos'], 'intervalo_minutos', min=0, max=120)
         if 'ativo' in data and not isinstance(data['ativo'], bool):
@@ -117,6 +130,10 @@ def atualizar_profissional(id):
 
         try:
             sucesso = ProfissionalDAO.atualizar(id, data)
+        except IntegrityError as e:
+            if e.errno == 1062:
+                return jsonify({'erro': 'Este email já pertence a outro profissional'}), 409
+            raise
         except Exception as e:
             return jsonify({'erro': f'Erro ao atualizar profissional: {str(e)}'}), 500
 
@@ -137,6 +154,13 @@ def atualizar_profissional(id):
 def deletar_profissional(id):
     try:
         sucesso = ProfissionalDAO.deletar(id)
+    except IntegrityError as e:
+        if e.errno == 1451:
+            return jsonify({
+                "erro": "Profissional possui agendamentos e não pode ser removido. "
+                        "Cancele os agendamentos primeiro ou desative-o (PUT ativo=false)."
+            }), 409
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao deletar profissional: {str(e)}"}), 500
 
