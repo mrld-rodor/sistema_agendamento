@@ -1,19 +1,18 @@
 import logging
 logger = logging.getLogger(__name__)
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import get_jwt_identity, jwt_required
+from flask_jwt_extended import jwt_required
+from mysql.connector import IntegrityError
 from dao.client_dao import ClienteDAO
 from dao.scheduling_dao import AgendamentoDAO
-from dao.user_dao import UsuarioDAO
 from utils.decorators import admin_required
-from mysql.connector import IntegrityError
+from utils.auth_context import get_current_user, get_current_filial_id
 from validators import (
     ValidationError,
     require_json_object,
     validate_required,
     validate_string,
 )
-
 
 clientes_bp = Blueprint("clientes", __name__)
 
@@ -22,6 +21,10 @@ clientes_bp = Blueprint("clientes", __name__)
 @jwt_required()
 @admin_required
 def criar_cliente():
+    filial_id = get_current_filial_id()
+    if not filial_id:
+        return jsonify({"erro": "Usuário sem filial associada"}), 403
+
     data = request.get_json(silent=True)
     require_json_object(data)
     validate_required(data, ['nome'])
@@ -39,7 +42,7 @@ def criar_cliente():
             telefone = None
 
     try:
-        cliente_id = ClienteDAO.criar(nome, email, telefone)
+        cliente_id = ClienteDAO.criar(nome, email, telefone, filial_id=filial_id)
     except IntegrityError as e:
         if e.errno == 1062:
             return jsonify({"erro": "Email já cadastrado para outro cliente"}), 409
@@ -54,20 +57,24 @@ def criar_cliente():
 @jwt_required()
 def buscar_cliente(id):
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        if usuario['tipo'] == 'admin':
-            cliente = ClienteDAO.buscar_por_id(id)
-        elif usuario['tipo'] == 'cliente' and usuario.get('cliente_id') == id:
-            cliente = ClienteDAO.buscar_por_id(id)
-        else:
-            return jsonify({'erro': 'Acesso negado'}), 403
+        filial_id = user['filial_id']
+        cliente = ClienteDAO.buscar_por_id(id, filial_id=filial_id)
 
         if not cliente:
+            # 404 tanto se não existe quanto se existe em outra filial
             return jsonify({'erro': 'Cliente não encontrado'}), 404
+
+        # Permissão: admin (da própria filial) vê todos; cliente vê apenas a si mesmo
+        if user['tipo'] == 'admin':
+            pass
+        elif user['tipo'] == 'cliente' and user.get('cliente_id') == id:
+            pass
+        else:
+            return jsonify({'erro': 'Acesso negado'}), 403
 
         return jsonify(cliente), 200
 
@@ -80,14 +87,21 @@ def buscar_cliente(id):
 @jwt_required()
 def atualizar_cliente(id):
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        if usuario['tipo'] == 'admin':
+        filial_id = user['filial_id']
+
+        # Verifica se cliente existe NA FILIAL do usuário
+        existente = ClienteDAO.buscar_por_id(id, filial_id=filial_id)
+        if not existente:
+            return jsonify({'erro': 'Cliente não encontrado'}), 404
+
+        # Permissão
+        if user['tipo'] == 'admin':
             pass
-        elif usuario['tipo'] == 'cliente' and usuario.get('cliente_id') == id:
+        elif user['tipo'] == 'cliente' and user.get('cliente_id') == id:
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
@@ -110,7 +124,7 @@ def atualizar_cliente(id):
             if data['telefone'] == '':
                 data['telefone'] = None
 
-        sucesso = ClienteDAO.atualizar(id, data)
+        sucesso = ClienteDAO.atualizar(id, data, filial_id=filial_id)
 
         if not sucesso:
             return jsonify({'erro': 'Cliente não encontrado ou nenhuma alteração realizada'}), 404
@@ -132,15 +146,16 @@ def atualizar_cliente(id):
 @jwt_required()
 @admin_required
 def deletar_cliente(id):
+    filial_id = get_current_filial_id()
     try:
-        sucesso = ClienteDAO.deletar(id)
+        sucesso = ClienteDAO.deletar(id, filial_id=filial_id)
     except IntegrityError as e:
         if e.errno == 1451:
             return jsonify({
                 "erro": "Cliente possui agendamentos e não pode ser removido. "
                         "Cancele os agendamentos primeiro."
             }), 409
-        raise  # outro tipo de erro de integridade — deixa o handler global pegar
+        raise
     except Exception as e:
         return jsonify({"erro": f"Erro ao deletar cliente: {str(e)}"}), 500
 
@@ -154,18 +169,18 @@ def deletar_cliente(id):
 @jwt_required()
 def meus_agendamentos():
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        if usuario['tipo'] != 'cliente':
+        if user['tipo'] != 'cliente':
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        cliente_id = usuario['cliente_id']
+        cliente_id = user['cliente_id']
         if not cliente_id:
             return jsonify({'erro': 'Cliente não vinculado'}), 400
 
+        # AgendamentoDAO.listar vai ganhar filial_id no B.3 — por agora, sem filtro extra
         agendamentos = AgendamentoDAO.listar(data=None, profissional_id=None, cliente_id=cliente_id)
         return jsonify(agendamentos), 200
     except Exception as e:

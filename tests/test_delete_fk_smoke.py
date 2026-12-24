@@ -21,21 +21,15 @@ def _make_app(bp, prefix):
     register_error_handlers(a)
 
     from dao.user_dao import UsuarioDAO
-    # Mock global de admin para todas as chamadas
     UsuarioDAO.buscar_por_id = staticmethod(
         lambda uid: {'id': 1, 'tipo': 'admin', 'profissional_id': None,
-                     'cliente_id': None, 'ativo': True}
+                     'cliente_id': None, 'ativo': True, 'filial_id': 1}
     )
     return a
 
 
 def _integrity_fk_error():
-    """Simula o IntegrityError 1451 que o MySQL REAL levanta via mysql-connector.
-
-    Usa get_mysql_exception (o helper interno que mysql-connector usa em produção)
-    em vez de IntegrityError(1451, ...) — evita o pitfall do construtor
-    (msg, errno, ...) que colocaria errno como string.
-    """
+    """Simula o IntegrityError 1451 que o MySQL REAL levanta via mysql-connector."""
     from mysql.connector.errors import get_mysql_exception
     return get_mysql_exception(
         1451,
@@ -51,11 +45,11 @@ def _token(app):
         return create_access_token(identity='1')
 
 
-# ---------- DELETE /clientes/<id> ----------
-
 def test_delete_cliente_com_fk_retorna_409(monkeypatch):
     from dao.client_dao import ClienteDAO
-    monkeypatch.setattr(ClienteDAO, 'deletar', staticmethod(lambda id: (_ for _ in ()).throw(_integrity_fk_error())))
+    monkeypatch.setattr(ClienteDAO, 'deletar', staticmethod(
+        lambda id, **k: (_ for _ in ()).throw(_integrity_fk_error())
+    ))
 
     a = _make_app(clientes_bp, '/clientes')
     r = a.test_client().delete(
@@ -65,16 +59,15 @@ def test_delete_cliente_com_fk_retorna_409(monkeypatch):
     assert r.status_code == 409
     data = r.get_json()
     assert 'agendamentos' in data['erro'].lower()
-    # Não vaza nome do schema/constraint
     assert 'sistema_agendamento' not in data['erro']
     assert 'agendamentos_ibfk' not in data['erro']
 
 
-# ---------- DELETE /profissionais/<id> ----------
-
 def test_delete_profissional_com_fk_retorna_409(monkeypatch):
     from dao.professional_dao import ProfissionalDAO
-    monkeypatch.setattr(ProfissionalDAO, 'deletar', staticmethod(lambda id: (_ for _ in ()).throw(_integrity_fk_error())))
+    monkeypatch.setattr(ProfissionalDAO, 'deletar', staticmethod(
+        lambda id, **k: (_ for _ in ()).throw(_integrity_fk_error())
+    ))
 
     a = _make_app(profissionais_bp, '/profissionais')
     r = a.test_client().delete(
@@ -85,11 +78,11 @@ def test_delete_profissional_com_fk_retorna_409(monkeypatch):
     assert 'agendamentos' in r.get_json()['erro'].lower()
 
 
-# ---------- DELETE /servicos/<id> ----------
-
 def test_delete_servico_com_fk_retorna_409(monkeypatch):
     from dao.service_dao import ServicoDAO
-    monkeypatch.setattr(ServicoDAO, 'deletar', staticmethod(lambda id: (_ for _ in ()).throw(_integrity_fk_error())))
+    monkeypatch.setattr(ServicoDAO, 'deletar', staticmethod(
+        lambda id: (_ for _ in ()).throw(_integrity_fk_error())
+    ))
 
     a = _make_app(servicos_bp, '/servicos')
     r = a.test_client().delete(
@@ -100,13 +93,11 @@ def test_delete_servico_com_fk_retorna_409(monkeypatch):
     assert 'agendamentos' in r.get_json()['erro'].lower()
 
 
-# ---------- Outro IntegrityError (não-FK) sobe pro handler global ----------
-
 def test_delete_cliente_outro_integrity_error_500(monkeypatch):
     """Erro de integridade que NÃO é 1451 (ex: 1062 UNIQUE) cai no handler global → 500."""
     from dao.client_dao import ClienteDAO
 
-    def boom(id):
+    def boom(id, **k):
         raise IntegrityError(1062, "23000", "Duplicate entry ...")
 
     monkeypatch.setattr(ClienteDAO, 'deletar', staticmethod(boom))
@@ -116,5 +107,4 @@ def test_delete_cliente_outro_integrity_error_500(monkeypatch):
         '/clientes/16',
         headers={'Authorization': f'Bearer {_token(a)}'},
     )
-    # Cai no except Exception genérico → 500 com mensagem
     assert r.status_code == 500

@@ -8,6 +8,7 @@ from dao.worktime_dao import HorariosTrabalhoDAO
 from utils.db import db_cursor
 from utils.rate_limit import limiter
 from mysql.connector import IntegrityError  
+from utils.auth_context import get_current_filial_id
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
 
@@ -109,6 +110,9 @@ def registro_profissional():
             if not isinstance(item['dia_semana'], int) or not (0 <= item['dia_semana'] <= 6):
                 return jsonify({'erro': 'Jornada inválida: dia_semana deve ser inteiro entre 0 e 6'}), 400
 
+    filial_id = get_current_filial_id() 
+    if not filial_id:
+        return jsonify({'erro': 'Usuário sem filial associada'}), 403 
     try:
         with db_cursor() as (conn, _):
             profissional_id = ProfissionalDAO.criar(
@@ -117,6 +121,7 @@ def registro_profissional():
                 email=dados['email'],
                 telefone=dados.get('telefone'),
                 intervalo_minutos=dados.get('intervalo_minutos', 15),
+                filial_id=filial_id,
                 conn=conn,
             )
             usuario_id = UsuarioDAO.criar(
@@ -124,6 +129,7 @@ def registro_profissional():
                 senha=dados['senha'],
                 tipo='profissional',
                 profissional_id=profissional_id,
+                filial_id=filial_id,
                 conn=conn,
             )
             for item in jornada:

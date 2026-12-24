@@ -18,7 +18,7 @@ def _setup(monkeypatch, jornadas, agendamentos, bloqueios, buffer_min=0):
     monkeypatch.setattr(BloqueioDAO, 'listar_todos_bloqueios_do_dia',
                         staticmethod(lambda pid, d: bloqueios))
     monkeypatch.setattr(ProfissionalDAO, 'buscar_por_id',
-                        staticmethod(lambda pid: {'id': pid, 'intervalo_minutos': buffer_min}))
+                        staticmethod(lambda pid, filial_id=None: {'id': pid, 'intervalo_minutos': buffer_min}))
 
 
 def test_a3_buffer_aplicado_a_bloqueio_horario(monkeypatch):

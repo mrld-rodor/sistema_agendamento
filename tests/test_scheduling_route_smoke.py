@@ -33,7 +33,7 @@ def _fake_conn_factory(events, profissional_existe=True):
         def execute(self, sql, params=None):
             events.append(('execute', sql))
         def fetchone(self):
-            return {'id': 1} if profissional_existe else None
+            return {'id': 1, 'filial_id': 1} if profissional_existe else None
         def fetchall(self):
             return []
         def close(self):
@@ -67,10 +67,10 @@ def test_criar_agendamento_usa_for_update(monkeypatch, client, cliente_token):
 
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'cliente', 'cliente_id': 10,
-                     'profissional_id': None, 'ativo': True}
+                     'profissional_id': None, 'ativo': True, 'filial_id': 1}
     ))
     monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(
-        lambda sid: {'id': 1, 'duracao_minutos': 30}
+        lambda sid, filial_id=None: {'id': 1, 'duracao_minutos': 30}
     ))
     monkeypatch.setattr(HorariosLivresService, 'verificar_disponibilidade', staticmethod(
         lambda **kw: True
@@ -114,10 +114,10 @@ def test_criar_agendamento_profissional_inexistente_404(monkeypatch, client, cli
 
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'cliente', 'cliente_id': 10,
-                     'profissional_id': None, 'ativo': True}
+                     'profissional_id': None, 'ativo': True, 'filial_id': 1}
     ))
     monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(
-        lambda sid: {'id': 1, 'duracao_minutos': 30}
+        lambda sid, filial_id=None: {'id': 1, 'duracao_minutos': 30}
     ))
 
     r = client.post(
@@ -149,10 +149,10 @@ def test_criar_agendamento_horario_indisponivel_409(monkeypatch, client, cliente
 
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'cliente', 'cliente_id': 10,
-                     'profissional_id': None, 'ativo': True}
+                     'profissional_id': None, 'ativo': True, 'filial_id': 1}
     ))
     monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(
-        lambda sid: {'id': 1, 'duracao_minutos': 30}
+        lambda sid, filial_id=None: {'id': 1, 'duracao_minutos': 30}
     ))
     monkeypatch.setattr(HorariosLivresService, 'verificar_disponibilidade', staticmethod(
         lambda **kw: False

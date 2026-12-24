@@ -1,12 +1,12 @@
 from datetime import date, datetime
 
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import get_jwt_identity, jwt_required
+from flask_jwt_extended import jwt_required
+from mysql.connector import IntegrityError
 from dao.blocked_dao import BloqueioDAO
 from dao.professional_dao import ProfissionalDAO
-from dao.user_dao import UsuarioDAO
 from utils.decorators import admin_required
-from mysql.connector import IntegrityError  
+from utils.auth_context import get_current_user, get_current_filial_id
 from validators import (
     ValidationError,
     require_json_object,
@@ -23,6 +23,10 @@ profissionais_bp = Blueprint("profissionais", __name__)
 @jwt_required()
 @admin_required
 def criar_profissional():
+    filial_id = get_current_filial_id()
+    if not filial_id:
+        return jsonify({"erro": "Usuário sem filial associada"}), 403
+
     data = request.get_json(silent=True)
     require_json_object(data)
     validate_required(data, ['nome', 'especialidade'])
@@ -49,7 +53,8 @@ def criar_profissional():
             especialidade=especialidade,
             email=email,
             telefone=telefone,
-            intervalo_minutos=intervalo_minutos
+            intervalo_minutos=intervalo_minutos,
+            filial_id=filial_id,
         )
     except IntegrityError as e:
         if e.errno == 1062:
@@ -63,11 +68,25 @@ def criar_profissional():
 
 @profissionais_bp.route("", methods=["GET"])
 def listar_profissionais():
+    """
+    Público (landing page). Aceita filial_id como query param.
+    Default: filial 1 (assume implantação atual de 1 filial).
+    """
     incluir_inativos = request.args.get("incluir_inativos", "false").lower() == "true"
     apenas_ativos = not incluir_inativos
 
+    # Filtro por filial: query param, default 1
+    filial_id_raw = request.args.get("filial_id")
+    if filial_id_raw:
+        try:
+            filial_id = validate_int(filial_id_raw, 'filial_id', min=1)
+        except ValidationError:
+            raise
+    else:
+        filial_id = 1
+
     try:
-        profissionais = ProfissionalDAO.listar(apenas_ativos=apenas_ativos)
+        profissionais = ProfissionalDAO.listar(apenas_ativos=apenas_ativos, filial_id=filial_id)
     except Exception as e:
         return jsonify({"erro": f"Erro ao listar profissionais: {str(e)}"}), 500
 
@@ -76,6 +95,7 @@ def listar_profissionais():
 
 @profissionais_bp.route("/<int:id>", methods=["GET"])
 def buscar_profissional(id):
+    """Público. Retorna profissional por id (sem filtro de filial — id é único)."""
     try:
         profissional = ProfissionalDAO.buscar_por_id(id)
     except Exception as e:
@@ -91,14 +111,21 @@ def buscar_profissional(id):
 @jwt_required()
 def atualizar_profissional(id):
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        if usuario['tipo'] == 'admin':
+        filial_id = user['filial_id']
+
+        # Verifica que existe (dentro da filial do user)
+        existente = ProfissionalDAO.buscar_por_id(id, filial_id=filial_id)
+        if not existente:
+            return jsonify({'erro': 'Profissional não encontrado'}), 404
+
+        # Permissão: admin edita qualquer da filial; profissional edita próprio
+        if user['tipo'] == 'admin':
             pass
-        elif usuario['tipo'] == 'profissional' and usuario.get('profissional_id') == id:
+        elif user['tipo'] == 'profissional' and user.get('profissional_id') == id:
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
@@ -110,7 +137,6 @@ def atualizar_profissional(id):
         if not any(campo in data for campo in campos_permitidos):
             return jsonify({'erro': 'Nenhum campo válido para atualização'}), 400
 
-        # Valida apenas campos presentes
         if 'nome' in data:
             validate_string(data['nome'], 'nome', max_length=200)
         if 'especialidade' in data:
@@ -129,7 +155,7 @@ def atualizar_profissional(id):
             raise ValidationError("O campo 'ativo' deve ser booleano")
 
         try:
-            sucesso = ProfissionalDAO.atualizar(id, data)
+            sucesso = ProfissionalDAO.atualizar(id, data, filial_id=filial_id)
         except IntegrityError as e:
             if e.errno == 1062:
                 return jsonify({'erro': 'Este email já pertence a outro profissional'}), 409
@@ -152,8 +178,9 @@ def atualizar_profissional(id):
 @jwt_required()
 @admin_required
 def deletar_profissional(id):
+    filial_id = get_current_filial_id()
     try:
-        sucesso = ProfissionalDAO.deletar(id)
+        sucesso = ProfissionalDAO.deletar(id, filial_id=filial_id)
     except IntegrityError as e:
         if e.errno == 1451:
             return jsonify({
@@ -174,12 +201,19 @@ def deletar_profissional(id):
 @jwt_required()
 def get_profissional_blocks(id):
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        if usuario['tipo'] != 'admin' and usuario.get('profissional_id') != id:
+        # Admin só vê profissionais da própria filial; profissional só o próprio
+        if user['tipo'] == 'admin':
+            prof = ProfissionalDAO.buscar_por_id(id, filial_id=user['filial_id'])
+            if not prof:
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+        elif user['tipo'] == 'profissional':
+            if user.get('profissional_id') != id:
+                return jsonify({'erro': 'Acesso negado'}), 403
+        else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
         dias = BloqueioDAO.dias_bloqueados(id)

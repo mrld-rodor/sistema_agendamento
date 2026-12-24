@@ -21,7 +21,7 @@ def _make_app(bp, prefix):
     from dao.user_dao import UsuarioDAO
     UsuarioDAO.buscar_por_id = staticmethod(
         lambda uid: {'id': 1, 'tipo': 'admin', 'profissional_id': None,
-                     'cliente_id': None, 'ativo': True}
+                     'cliente_id': None, 'ativo': True, 'filial_id': 1}
     )
     return a
 
@@ -35,7 +35,7 @@ def _dup_email_error():
     """Simula IntegrityError 1062 (UNIQUE) como MariaDB real levanta."""
     return get_mysql_exception(
         1062,
-        "Duplicate entry 'ana@example.com' for key 'uk_clientes_email'",
+        "Duplicate entry 'ana@example.com' for key 'uk_clientes_filial_email'",
         sqlstate="23000",
     )
 
@@ -60,6 +60,9 @@ def test_criar_cliente_email_duplicado_409(monkeypatch):
 
 def test_atualizar_cliente_email_duplicado_409(monkeypatch):
     from dao.client_dao import ClienteDAO
+    monkeypatch.setattr(ClienteDAO, 'buscar_por_id', staticmethod(
+        lambda id, filial_id: {'id': id, 'filial_id': filial_id}
+    ))
     monkeypatch.setattr(ClienteDAO, 'atualizar', staticmethod(
         lambda *a, **k: (_ for _ in ()).throw(_dup_email_error())
     ))
@@ -109,7 +112,7 @@ def test_atualizar_profissional_email_duplicado_409(monkeypatch):
     assert 'email' in r.get_json()['erro'].lower()
 
 
-# ---------- auth_routes ----------
+# ---------- auth_routes (registros) ----------
 
 def test_registro_cliente_email_duplicado_409(monkeypatch):
     from dao.user_dao import UsuarioDAO

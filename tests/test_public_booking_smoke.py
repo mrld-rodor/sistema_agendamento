@@ -32,10 +32,10 @@ def _fake_cursor(cliente_existe=False):
             if 'INSERT INTO clientes' in sql:
                 self.lastrowid = 100
         def fetchone(self):
+            if 'FROM profissionais' in self._last_sql:
+                return (1, 1)  # (id, filial_id)
             if 'FROM clientes' in self._last_sql:
                 return (5,) if cliente_existe else None
-            if 'FROM profissionais' in self._last_sql:
-                return (1,)  # profissional existe
             return None
         def close(self): pass
     return FakeCursor()

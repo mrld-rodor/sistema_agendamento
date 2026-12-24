@@ -58,15 +58,17 @@ def public_agendar():
 
         try:
             with db_cursor() as (conn, cur):
-                # 1. Lock no profissional (FOR UPDATE) — serializa bookings concorrentes
+                # 1. Lock no profissional + obter filial
                 cur.execute(
-                    "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
+                    "SELECT id, filial_id FROM profissionais WHERE id = %s AND ativo = 1 FOR UPDATE",
                     (profissional_id,)
                 )
-                if not cur.fetchone():
+                prof_row = cur.fetchone()
+                if not prof_row:
                     return jsonify({'erro': 'Profissional não encontrado'}), 404
+                prof_id, prof_filial_id = prof_row
 
-                # 2. Verifica disponibilidade (jornada, agendamentos existentes, bloqueios)
+                # 2. Verifica disponibilidade
                 disponivel = HorariosLivresService.verificar_disponibilidade(
                     profissional_id=profissional_id,
                     data_hora_inicio=data_hora,
@@ -75,22 +77,28 @@ def public_agendar():
                 if not disponivel:
                     return jsonify({'erro': 'Horário indisponível'}), 409
 
-                # 3. Find or create cliente (por email)
-                cur.execute("SELECT id FROM clientes WHERE email = %s", (email,))
+                # 3. Find or create cliente (por filial + email)
+                cur.execute(
+                    "SELECT id FROM clientes WHERE email = %s AND filial_id = %s",
+                    (email, prof_filial_id)
+                )
                 row = cur.fetchone()
                 if row:
                     cliente_id = row[0]
                 else:
                     try:
                         cur.execute(
-                            "INSERT INTO clientes (nome, email, telefone) VALUES (%s, %s, %s)",
-                            (nome, email, telefone)
+                            "INSERT INTO clientes (nome, email, telefone, filial_id) "
+                            "VALUES (%s, %s, %s, %s)",
+                            (nome, email, telefone, prof_filial_id)
                         )
                         cliente_id = cur.lastrowid
                     except IntegrityError as e:
                         if e.errno == 1062:
-                            # Race: outro request criou o mesmo email entre o SELECT e INSERT
-                            cur.execute("SELECT id FROM clientes WHERE email = %s", (email,))
+                            cur.execute(
+                                "SELECT id FROM clientes WHERE email = %s AND filial_id = %s",
+                                (email, prof_filial_id)
+                            )
                             row = cur.fetchone()
                             if not row:
                                 raise
@@ -98,7 +106,7 @@ def public_agendar():
                         else:
                             raise
 
-                # 4. Cria agendamento (mesma transação)
+                # 4. Cria agendamento
                 agendamento_id = AgendamentoDAO.criar(
                     cliente_id=cliente_id,
                     profissional_id=profissional_id,
@@ -114,9 +122,6 @@ def public_agendar():
             }), 201
         except IntegrityError:
             raise
-        except ValidationError:
-            raise
-
     except ValidationError:
         raise
     except Exception as e:

@@ -8,6 +8,7 @@ from services.horarios_livres_services import HorariosLivresService
 from utils.decorators import admin_required
 from utils.db import db_cursor
 from flask_jwt_extended import jwt_required
+from utils.auth_context import get_current_filial_id
 from validators import (
     ValidationError,
     validate_int,
@@ -18,6 +19,9 @@ admin_bp = Blueprint("admin", __name__)
 
 
 # -------------------- AGENDAMENTOS --------------------
+# Nota: agendamentos ainda NÃO são filtrados por filial neste step (B.1).
+# Será feito em B.3 (junto com AgendamentoDAO).
+
 @admin_bp.route("/agendamentos", methods=["GET"])
 @jwt_required()
 @admin_required
@@ -62,7 +66,6 @@ def remarcar_agendamento(id):
         if not agendamento:
             return jsonify({"erro": "Agendamento não encontrado"}), 404
 
-        # C3.b: FOR UPDATE serializa remarcações concorrentes
         with db_cursor() as (conn, cur):
             cur.execute(
                 "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
@@ -103,6 +106,7 @@ def deletar_agendamento(agendamento_id):
 
 
 # -------------------- STATUS --------------------
+
 @admin_bp.route('/status/agendamentos-hoje', methods=['GET'])
 @jwt_required()
 @admin_required
@@ -130,7 +134,8 @@ def status_agendamentos_mes():
 @admin_required
 def status_clientes():
     try:
-        total = ClienteDAO.contar()
+        filial_id = get_current_filial_id()
+        total = ClienteDAO.contar(filial_id)
         return jsonify({'total': total}), 200
     except Exception as e:
         return jsonify({'erro': str(e)}), 500
@@ -141,7 +146,8 @@ def status_clientes():
 @admin_required
 def status_profissionais():
     try:
-        total = ProfissionalDAO.contar_ativos()
+        filial_id = get_current_filial_id()
+        total = ProfissionalDAO.contar_ativos(filial_id)
         return jsonify({'total': total}), 200
     except Exception as e:
         return jsonify({'erro': str(e)}), 500
@@ -152,22 +158,50 @@ def status_profissionais():
 @admin_required
 def status_servicos():
     try:
-        total = ServicoDAO.contar_ativos()
+        filial_id = get_current_filial_id()
+        total = ServicoDAO.contar_ativos(filial_id)
         return jsonify({'total': total}), 200
     except Exception as e:
         return jsonify({'erro': str(e)}), 500
 
 
 # -------------------- LISTAGENS (Admin) --------------------
+
 @admin_bp.route('/api/clientes', methods=['GET'])
 @jwt_required()
 @admin_required
 def listar_clientes_admin():
     try:
-        clientes = ClienteDAO.listar()
+        filial_id = get_current_filial_id()
+        clientes = ClienteDAO.listar(filial_id)
         return jsonify(clientes), 200
     except Exception as e:
         return jsonify({'erro': str(e)}), 500
 
 
-    
+@admin_bp.route('/api/profissionais', methods=['GET'])
+@jwt_required()
+@admin_required
+def listar_profissionais_admin():
+    try:
+        filial_id = get_current_filial_id()
+        incluir_inativos = request.args.get('incluir_inativos', 'false').lower() == 'true'
+        apenas_ativos = not incluir_inativos
+        profissionais = ProfissionalDAO.listar(apenas_ativos=apenas_ativos, filial_id=filial_id)
+        return jsonify(profissionais), 200
+    except Exception as e:
+        return jsonify({'erro': str(e)}), 500
+
+
+@admin_bp.route('/api/servicos', methods=['GET'])
+@jwt_required()
+@admin_required
+def listar_servicos_admin():
+    try:
+        filial_id = get_current_filial_id()
+        incluir_inativos = request.args.get('incluir_inativos', 'false').lower() == 'true'
+        apenas_ativos = not incluir_inativos
+        servicos = ServicoDAO.listar(apenas_ativos=apenas_ativos, filial_id=filial_id)
+        return jsonify(servicos), 200
+    except Exception as e:
+        return jsonify({'erro': str(e)}), 500

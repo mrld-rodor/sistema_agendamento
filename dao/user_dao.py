@@ -4,7 +4,7 @@ import bcrypt
 class UsuarioDAO:
 
     @staticmethod
-    def criar(email, senha, tipo, profissional_id=None, cliente_id=None, conn=None):
+    def criar(email, senha, tipo, profissional_id=None, cliente_id=None, filial_id=None, conn=None):
         """Cria um novo usuário com senha hasheada."""
         salt = bcrypt.gensalt()
         senha_hash = bcrypt.hashpw(senha.encode('utf-8'), salt).decode('utf-8')
@@ -15,9 +15,9 @@ class UsuarioDAO:
         cursor = conn.cursor()
 
         cursor.execute("""
-            INSERT INTO usuarios (email, senha_hash, tipo, profissional_id, cliente_id)
-            VALUES (%s, %s, %s, %s, %s)
-        """, (email, senha_hash, tipo, profissional_id, cliente_id))
+            INSERT INTO usuarios (email, senha_hash, tipo, profissional_id, cliente_id, filial_id)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """, (email, senha_hash, tipo, profissional_id, cliente_id, filial_id))
         user_id = cursor.lastrowid
 
         cursor.close()

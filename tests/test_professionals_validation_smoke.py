@@ -33,7 +33,7 @@ def _mock_admin(monkeypatch):
     from dao.user_dao import UsuarioDAO
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'admin', 'profissional_id': None,
-                     'cliente_id': None, 'ativo': True}
+                     'cliente_id': None, 'ativo': True, 'filial_id': 1}
     ))
 
 
@@ -79,6 +79,11 @@ def test_criar_profissional_sem_body_400(monkeypatch, client, admin_token):
 
 def test_put_profissional_ativo_string_400(monkeypatch, client, admin_token):
     _mock_admin(monkeypatch)
+    from dao.professional_dao import ProfissionalDAO
+    monkeypatch.setattr(ProfissionalDAO, 'buscar_por_id', staticmethod(
+        lambda id, filial_id=None: {'id': id, 'filial_id': filial_id}
+    ))
+
     r = client.put(
         '/profissionais/1',
         json={'ativo': 'true'},
@@ -90,6 +95,11 @@ def test_put_profissional_ativo_string_400(monkeypatch, client, admin_token):
 
 def test_put_profissional_nome_vazio_400(monkeypatch, client, admin_token):
     _mock_admin(monkeypatch)
+    from dao.professional_dao import ProfissionalDAO
+    monkeypatch.setattr(ProfissionalDAO, 'buscar_por_id', staticmethod(
+        lambda id, filial_id=None: {'id': id, 'filial_id': filial_id}
+    ))
+
     r = client.put(
         '/profissionais/1',
         json={'nome': ''},

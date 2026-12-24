@@ -33,7 +33,7 @@ def _mock_admin(monkeypatch):
     from dao.user_dao import UsuarioDAO
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'admin', 'profissional_id': None,
-                     'cliente_id': None, 'ativo': True}
+                     'cliente_id': None, 'ativo': True, 'filial_id': 1}
     ))
 
 
@@ -69,6 +69,11 @@ def test_criar_cliente_sem_body_400(monkeypatch, client, admin_token):
 
 def test_put_cliente_nome_vazio_400(monkeypatch, client, admin_token):
     _mock_admin(monkeypatch)
+    from dao.client_dao import ClienteDAO
+    monkeypatch.setattr(ClienteDAO, 'buscar_por_id', staticmethod(
+        lambda id, filial_id: {'id': id, 'filial_id': filial_id}
+    ))
+
     r = client.put(
         '/clientes/1',
         json={'nome': ''},
@@ -81,7 +86,12 @@ def test_put_cliente_email_vazio_ok(monkeypatch, client, admin_token):
     """Email vazio é válido (allow_empty=True)."""
     _mock_admin(monkeypatch)
     from dao.client_dao import ClienteDAO
-    monkeypatch.setattr(ClienteDAO, 'atualizar', staticmethod(lambda id, d: True))
+    monkeypatch.setattr(ClienteDAO, 'buscar_por_id', staticmethod(
+        lambda id, filial_id: {'id': id, 'filial_id': filial_id}
+    ))
+    monkeypatch.setattr(ClienteDAO, 'atualizar', staticmethod(
+        lambda id, d, filial_id=None, **k: True
+    ))
 
     r = client.put(
         '/clientes/1',

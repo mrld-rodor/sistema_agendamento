@@ -121,10 +121,11 @@ def test_registro_profissional_rollback_se_jornada_falhar(monkeypatch, client, a
         'profissional_id': None,
         'cliente_id': None,
         'ativo': True,
+        'filial_id': 1,
         'email': 'admin@test.local',
         'senha_hash': 'x',
     }),
-)
+    )
 
     with app.app_context():
         token = create_access_token(identity='1')
