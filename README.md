@@ -5,7 +5,7 @@ API Flask para gerenciamento de clientes, profissionais, serviços e agendamento
 ## Requisitos
 
 - Python 3.8+
-- MySQL/MariaDB
+- MariaDB
 - Dependências em `requirements.txt`
 
 ## Instalação
@@ -21,8 +21,8 @@ Variáveis de ambiente necessárias:
 bash
 
 export DB_HOST=localhost
-export DB_NAME=sistema_agendamento
-export DB_USER=root
+export DB_NAME=agendamentos_teste
+export DB_USER=app
 export DB_PASSWORD=senha
 export JWT_SECRET_KEY=sua_chave_secreta_aqui
 
