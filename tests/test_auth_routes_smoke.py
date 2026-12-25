@@ -39,62 +39,6 @@ def _make_fakes(events=None):
     return FakeConn(), events
 
 
-def test_registro_cliente_usa_mesma_conexao(monkeypatch, client):
-    """C4: cliente e usuário devem usar a mesma conn (mesma transação)."""
-    from dao.client_dao import ClienteDAO
-    from dao.user_dao import UsuarioDAO
-    import utils.db as db_module
-
-    fake_conn, _ = _make_fakes()
-    monkeypatch.setattr(db_module, 'get_connection', lambda: fake_conn)
-
-    conns_seen = []
-    def fake_cliente(nome, email, telefone, conn=None):
-        conns_seen.append(conn); return 1
-    def fake_usuario(email, senha, tipo, profissional_id=None, cliente_id=None, conn=None):
-        conns_seen.append(conn); return 2
-
-    monkeypatch.setattr(ClienteDAO, 'criar', staticmethod(fake_cliente))
-    monkeypatch.setattr(UsuarioDAO, 'criar', staticmethod(fake_usuario))
-    monkeypatch.setattr(UsuarioDAO, 'buscar_por_email', staticmethod(lambda e: None))
-
-    r = client.post('/auth/registro/cliente', json={'nome': 'X', 'email': 'x@x.com', 'senha': 'pw'})
-    assert r.status_code == 201
-    assert len(conns_seen) == 2
-    assert conns_seen[0] is fake_conn
-    assert conns_seen[1] is fake_conn
-
-
-def test_registro_cliente_rollback_se_usuario_falhar(monkeypatch, client):
-    """C4: rollback se criar usuário falha após criar cliente."""
-    from dao.client_dao import ClienteDAO
-    from dao.user_dao import UsuarioDAO
-    import utils.db as db_module
-
-    fake_conn, events = _make_fakes()
-    monkeypatch.setattr(db_module, 'get_connection', lambda: fake_conn)
-
-    monkeypatch.setattr(ClienteDAO, 'criar', staticmethod(lambda *a, **k: 1))
-    def raising(*a, **k):
-        raise RuntimeError("simulated failure")
-    monkeypatch.setattr(UsuarioDAO, 'criar', staticmethod(raising))
-    monkeypatch.setattr(UsuarioDAO, 'buscar_por_email', staticmethod(lambda e: None))
-
-    r = client.post('/auth/registro/cliente', json={'nome': 'X', 'email': 'x@x.com', 'senha': 'pw'})
-    assert r.status_code == 500
-    assert 'commit' not in events, "commit não deveria rodar em caso de erro"
-    assert 'rollback' in events, "rollback deveria rodar em caso de erro"
-
-
-def test_registro_cliente_email_duplicado_409(monkeypatch, client):
-    """Pré-check de email continua funcionando."""
-    from dao.user_dao import UsuarioDAO
-    monkeypatch.setattr(UsuarioDAO, 'buscar_por_email', staticmethod(lambda e: {'id': 1}))
-    r = client.post('/auth/registro/cliente', json={'nome': 'X', 'email': 'x@x.com', 'senha': 'pw'})
-    assert r.status_code == 409
-    assert 'já cadastrado' in r.get_json()['erro'].lower()
-
-
 def test_registro_profissional_rollback_se_jornada_falhar(monkeypatch, client, app):
     """C4: rollback se criar jornada falha após criar profissional+usuário."""
     from dao.professional_dao import ProfissionalDAO

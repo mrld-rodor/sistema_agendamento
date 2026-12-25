@@ -2,7 +2,6 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
 from utils.decorators import admin_required
 from dao.user_dao import UsuarioDAO
-from dao.client_dao import ClienteDAO
 from dao.professional_dao import ProfissionalDAO
 from dao.worktime_dao import HorariosTrabalhoDAO
 from utils.db import db_cursor
@@ -43,47 +42,6 @@ def me():
     # Remove hash antes de retornar
     usuario.pop('senha_hash', None)
     return jsonify(usuario), 200
-
-# Rota para registrar um novo cliente (cria cliente e usuário)
-@auth_bp.route('/registro/cliente', methods=['POST'])
-@limiter.limit("10/minute", scope="auth_registro_cliente")
-def registro_cliente():
-    dados = request.get_json()
-    campos = ['nome', 'email', 'senha']
-    if not dados or not all(c in dados for c in campos):
-        return jsonify({'erro': 'Campos obrigatórios: nome, email, senha'}), 400
-
-    if not dados['email'] or not dados['email'].strip():
-        return jsonify({'erro': 'Email é obrigatório e não pode ser vazio'}), 400
-
-    if UsuarioDAO.buscar_por_email(dados['email']):
-        return jsonify({'erro': 'Email já cadastrado'}), 409
-
-    try:
-        with db_cursor() as (conn, _):
-            cliente_id = ClienteDAO.criar(
-                dados['nome'], dados['email'], dados.get('telefone'),
-                conn=conn,
-            )
-            usuario_id = UsuarioDAO.criar(
-                email=dados['email'],
-                senha=dados['senha'],
-                tipo='cliente',
-                cliente_id=cliente_id,
-                conn=conn,
-            )
-    except IntegrityError as e:
-        if e.errno == 1062:
-            return jsonify({'erro': 'Email já cadastrado'}), 409
-        raise
-    except Exception as e:
-        return jsonify({'erro': f'Erro ao registrar cliente: {str(e)}'}), 500
-
-    return jsonify({
-        'cliente_id': cliente_id,
-        'usuario_id': usuario_id,
-        'mensagem': 'Cliente registrado com sucesso'
-    }), 201
 
 # Rota para registrar um profissional (apenas admin pode criar?)
 @auth_bp.route('/registro/profissional', methods=['POST'])

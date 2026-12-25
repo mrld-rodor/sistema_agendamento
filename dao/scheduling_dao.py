@@ -5,21 +5,21 @@ from datetime import timedelta
 class AgendamentoDAO:
 
     @staticmethod
-    def criar(cliente_id, profissional_id, servico_id, data_hora, conn=None):
+    def criar(cliente_id, profissional_id, servico_id, data_hora, filial_id, conn=None):
         own = conn is None
         if own:
             conn = get_connection()
         cursor = conn.cursor()
 
-        query = """ 
+        query = """
             INSERT INTO agendamentos
-            (cliente_id, profissional_id, servico_id, data_hora)
-            VALUES (%s, %s, %s, %s)
+            (cliente_id, profissional_id, servico_id, data_hora, filial_id)
+            VALUES (%s, %s, %s, %s, %s)
         """
 
         cursor.execute(
             query,
-            (cliente_id, profissional_id, servico_id, data_hora)
+            (cliente_id, profissional_id, servico_id, data_hora, filial_id)
         )
         agendamento_id = cursor.lastrowid
 
@@ -32,18 +32,29 @@ class AgendamentoDAO:
     
 
     @staticmethod
-    def buscar_por_id(agendamento_id):
+    def buscar_por_id(agendamento_id, filial_id=None):
         conn = get_connection()
         cursor = conn.cursor(dictionary=True)
-        query = """
-            SELECT a.*, s.duracao_minutos, s.nome as servico_nome, c.nome as cliente_nome, p.nome as profissional_nome
-            FROM agendamentos a
-            JOIN servicos s ON s.id = a.servico_id
-            JOIN clientes c ON c.id = a.cliente_id
-            JOIN profissionais p ON p.id = a.profissional_id
-            WHERE a.id = %s
-        """
-        cursor.execute(query, (agendamento_id,))
+        if filial_id is not None:
+            query = """
+                SELECT a.*, s.duracao_minutos, s.nome as servico_nome, c.nome as cliente_nome, p.nome as profissional_nome
+                FROM agendamentos a
+                JOIN servicos s ON s.id = a.servico_id
+                JOIN clientes c ON c.id = a.cliente_id
+                JOIN profissionais p ON p.id = a.profissional_id
+                WHERE a.id = %s AND a.filial_id = %s
+            """
+            cursor.execute(query, (agendamento_id, filial_id))
+        else:
+            query = """
+                SELECT a.*, s.duracao_minutos, s.nome as servico_nome, c.nome as cliente_nome, p.nome as profissional_nome
+                FROM agendamentos a
+                JOIN servicos s ON s.id = a.servico_id
+                JOIN clientes c ON c.id = a.cliente_id
+                JOIN profissionais p ON p.id = a.profissional_id
+                WHERE a.id = %s
+            """
+            cursor.execute(query, (agendamento_id,))
         result = cursor.fetchone()
         cursor.close()
         conn.close()
@@ -218,7 +229,7 @@ class AgendamentoDAO:
 
 
     @staticmethod
-    def listar(data=None, profissional_id=None, cliente_id=None):
+    def listar(data=None, profissional_id=None, cliente_id=None, filial_id=None):
         conn = get_connection()
         cursor = conn.cursor(dictionary=True)
 
@@ -251,6 +262,9 @@ class AgendamentoDAO:
         if cliente_id:
             query += " AND a.cliente_id = %s"
             params.append(cliente_id)
+        if filial_id is not None:
+            query += " AND a.filial_id = %s"
+            params.append(filial_id)
         query += " ORDER BY a.data_hora"
         cursor.execute(query, params)
         resultados = cursor.fetchall()
@@ -330,7 +344,7 @@ class AgendamentoDAO:
         return result['total'] > 0
     
     @staticmethod
-    def contar_hoje(profissional_id=None):
+    def contar_hoje(profissional_id=None, filial_id=None):
         conn = get_connection()
         cursor = conn.cursor()
         try:
@@ -341,6 +355,9 @@ class AgendamentoDAO:
             if profissional_id:
                 query += " AND profissional_id = %s"
                 params.append(profissional_id)
+            if filial_id is not None:
+                query += " AND filial_id = %s"
+                params.append(filial_id)
             cursor.execute(query, params)
             result = cursor.fetchone()
             return result[0] if result else 0
@@ -349,7 +366,7 @@ class AgendamentoDAO:
             conn.close()
 
     @staticmethod
-    def contar_mes(profissional_id=None):
+    def contar_mes(profissional_id=None, filial_id=None):
         conn = get_connection()
         cursor = conn.cursor()
         try:
@@ -362,6 +379,9 @@ class AgendamentoDAO:
             if profissional_id is not None:
                 base_query += " AND profissional_id = %s"
                 params.append(profissional_id)
+            if filial_id is not None:
+                base_query += " AND filial_id = %s"
+                params.append(filial_id)
             cursor.execute(base_query, params)
             result = cursor.fetchone()
             return result[0] if result else 0

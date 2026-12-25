@@ -77,39 +77,6 @@ def test_login_diferentes_ips_contadores_independentes(app_enabled, monkeypatch)
     assert r.status_code == 401  # não é 429
 
 
-def test_registro_cliente_rate_limit(client_enabled, monkeypatch):
-    """11 POSTs em /auth/registro/cliente → 11º é 429."""
-    from dao.user_dao import UsuarioDAO
-    from dao.client_dao import ClienteDAO
-    monkeypatch.setattr(UsuarioDAO, 'buscar_por_email', staticmethod(lambda e: None))
-    monkeypatch.setattr(ClienteDAO, 'criar', staticmethod(lambda *a, **k: 1))
-    monkeypatch.setattr(UsuarioDAO, 'criar', staticmethod(lambda **k: 2))
-
-    class FakeCursor:
-        def execute(self, *a, **k): pass
-        def close(self): pass
-    class FakeConn:
-        def cursor(self, dictionary=False): return FakeCursor()
-        def commit(self): pass
-        def rollback(self): pass
-        def close(self): pass
-    monkeypatch.setattr('utils.db.get_connection', lambda: FakeConn())
-
-    for i in range(10):
-        r = client_enabled.post(
-            '/auth/registro/cliente',
-            json={'nome': 'X', 'email': f'x{i}@x.com', 'senha': 'pw'},
-        )
-        assert r.status_code == 201, \
-            f"chamada {i+1}: esperado 201, veio {r.status_code}"
-
-    r = client_enabled.post(
-        '/auth/registro/cliente',
-        json={'nome': 'X', 'email': 'x11@x.com', 'senha': 'pw'},
-    )
-    assert r.status_code == 429
-
-
 def test_rate_limit_desabilitado_em_testing(monkeypatch):
     """Com TESTING=True e sem RATELIMIT_ENABLED, rate limit fica off."""
     monkeypatch.delenv('RATELIMIT_ENABLED', raising=False)
@@ -133,7 +100,6 @@ def test_rate_limit_desabilitado_em_testing(monkeypatch):
             '/auth/login',
             json={'email': 'x@x.com', 'senha': 'wrong'},
         )
-        # Sem rate limit, todas as 10 chegam ao handler (401)
         assert r.status_code == 401, \
             f"chamada {i+1} bloqueada com {r.status_code} — rate limit deveria estar off"
 
@@ -153,7 +119,6 @@ def test_rate_limit_headers_presentes_em_429(client_enabled, monkeypatch):
         json={'email': 'x@x.com', 'senha': 'wrong'},
     )
     assert r.status_code == 429
-    # Pelo menos algum header de rate limit deve estar presente
     has_rl_header = any(
         h.lower().startswith('x-ratelimit') for h in r.headers.keys()
     )

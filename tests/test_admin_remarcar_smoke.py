@@ -33,7 +33,7 @@ def _fake_conn_factory(events, profissional_existe=True):
         def execute(self, sql, params=None):
             events.append(('execute', sql))
         def fetchone(self):
-            return {'id': 1} if profissional_existe else None
+            return {'id': 1, 'filial_id': 1} if profissional_existe else None
         def fetchall(self):
             return []
         def close(self):
@@ -63,11 +63,11 @@ def _setup_mocks(monkeypatch, events, disponivel=True, profissional_existe=True)
 
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'admin', 'profissional_id': None,
-                     'cliente_id': None, 'ativo': True}
+                     'cliente_id': None, 'ativo': True, 'filial_id': 1}
     ))
     monkeypatch.setattr(AgendamentoDAO, 'buscar_por_id', staticmethod(
-        lambda aid: {'id': aid, 'profissional_id': 5, 'duracao_minutos': 30,
-                     'cliente_id': 10, 'servico_id': 1}
+        lambda aid, filial_id=None: {'id': aid, 'profissional_id': 5, 'duracao_minutos': 30,
+                                     'cliente_id': 10, 'servico_id': 1}
     ))
     monkeypatch.setattr(HorariosLivresService, 'verificar_disponibilidade', staticmethod(
         lambda **kw: disponivel

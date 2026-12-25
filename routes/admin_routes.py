@@ -37,7 +37,8 @@ def listar_agendamentos():
         if data_raw:
             data = validate_date(data_raw, 'data')
 
-        agendamentos = AgendamentoDAO.listar(data=data, profissional_id=profissional_id)
+        filial_id = get_current_filial_id()
+        agendamentos = AgendamentoDAO.listar(data=data, profissional_id=profissional_id, filial_id=filial_id)
         return jsonify(agendamentos)
     except ValidationError:
         raise
@@ -50,6 +51,8 @@ def listar_agendamentos():
 @admin_required
 def remarcar_agendamento(id):
     try:
+        filial_id = get_current_filial_id()
+
         dados = request.get_json()
         if not dados or "data_hora" not in dados:
             return jsonify({"erro": "O campo 'data_hora' é obrigatório"}), 400
@@ -62,7 +65,7 @@ def remarcar_agendamento(id):
             except ValueError:
                 return jsonify({"erro": "Formato de data/hora inválido. Use ISO ou YYYY-MM-DD HH:MM:SS"}), 400
 
-        agendamento = AgendamentoDAO.buscar_por_id(id)
+        agendamento = AgendamentoDAO.buscar_por_id(id, filial_id=filial_id)
         if not agendamento:
             return jsonify({"erro": "Agendamento não encontrado"}), 404
 
@@ -97,6 +100,11 @@ def remarcar_agendamento(id):
 @admin_required
 def deletar_agendamento(agendamento_id):
     try:
+        filial_id = get_current_filial_id()
+        agendamento = AgendamentoDAO.buscar_por_id(agendamento_id, filial_id=filial_id)
+        if not agendamento:
+            return jsonify({"erro": "Agendamento não encontrado"}), 404
+
         sucesso = AgendamentoDAO.deletar(agendamento_id)
         if not sucesso:
             return jsonify({"erro": "Agendamento não encontrado"}), 404
@@ -112,7 +120,8 @@ def deletar_agendamento(agendamento_id):
 @admin_required
 def status_agendamentos_hoje():
     try:
-        total = AgendamentoDAO.contar_hoje()
+        filial_id = get_current_filial_id()
+        total = AgendamentoDAO.contar_hoje(filial_id=filial_id)
         return jsonify({'total': total}), 200
     except Exception as e:
         return jsonify({'erro': str(e)}), 500
@@ -123,7 +132,8 @@ def status_agendamentos_hoje():
 @admin_required
 def status_agendamentos_mes():
     try:
-        total = AgendamentoDAO.contar_mes()
+        filial_id = get_current_filial_id()
+        total = AgendamentoDAO.contar_mes(filial_id=filial_id)
         return jsonify({'total': total}), 200
     except Exception as e:
         return jsonify({'erro': str(e)}), 500

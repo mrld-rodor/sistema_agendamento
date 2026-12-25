@@ -1,14 +1,16 @@
 import logging
 logger = logging.getLogger(__name__)
 from flask import Blueprint, request, jsonify
-from flask_jwt_extended import get_jwt_identity, jwt_required
+from flask_jwt_extended import jwt_required
 from dao.user_dao import UsuarioDAO
 from dao.worktime_dao import HorariosTrabalhoDAO
 from dao.blocked_dao import BloqueioDAO
 from dao.scheduling_dao import AgendamentoDAO
+from dao.professional_dao import ProfissionalDAO
 from services.horarios_livres_services import HorariosLivresService
 from dao.service_dao import ServicoDAO
 from utils.db import db_cursor
+from utils.auth_context import get_current_user, get_current_filial_id
 from validators import (
     ValidationError,
     require_json_object,
@@ -26,9 +28,8 @@ agendamentos_bp = Blueprint("agendamentos", __name__)
 @jwt_required()
 def criar_agendamento():
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
         data = request.get_json(silent=True)
@@ -39,22 +40,24 @@ def criar_agendamento():
         servico_id = validate_int(data['servico_id'], 'servico_id', min=1)
         data_hora = validate_datetime(data['data_hora'], 'data_hora')
 
-        if usuario['tipo'] == 'admin':
+        filial_id = user['filial_id']
+
+        # Permissão: admin (da própria filial) pode tudo; cliente só para si
+        if user['tipo'] == 'admin':
             pass
-        elif usuario['tipo'] == 'cliente' and cliente_id == usuario.get('cliente_id'):
+        elif user['tipo'] == 'cliente' and cliente_id == user.get('cliente_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
 
-        servico = ServicoDAO.buscar_por_id(servico_id)
+        servico = ServicoDAO.buscar_por_id(servico_id, filial_id=filial_id)
         if not servico:
             return jsonify({'erro': 'Serviço não encontrado'}), 404
 
-        # C3: FOR UPDATE serializa bookings concorrentes para o mesmo profissional
         with db_cursor() as (conn, cur):
             cur.execute(
-                "SELECT id FROM profissionais WHERE id = %s FOR UPDATE",
-                (profissional_id,),
+                "SELECT id FROM profissionais WHERE id = %s AND filial_id = %s FOR UPDATE",
+                (profissional_id, filial_id),
             )
             if not cur.fetchone():
                 return jsonify({'erro': 'Profissional não encontrado'}), 404
@@ -72,6 +75,7 @@ def criar_agendamento():
                 profissional_id=profissional_id,
                 servico_id=servico_id,
                 data_hora=data_hora,
+                filial_id=filial_id,
                 conn=conn,
             )
 
@@ -87,9 +91,8 @@ def criar_agendamento():
 @jwt_required()
 def listar_agendamentos():
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
         profissional_id_raw = request.args.get("profissional_id")
@@ -100,9 +103,13 @@ def listar_agendamentos():
         profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
         data_obj = validate_date(data_raw, 'data')
 
-        if usuario['tipo'] == 'admin':
-            pass
-        elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
+        # Permissão
+        if user['tipo'] == 'admin':
+            # Admin só vê profissionais da própria filial
+            prof = ProfissionalDAO.buscar_por_id(profissional_id, filial_id=user['filial_id'])
+            if not prof:
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+        elif user['tipo'] == 'profissional' and profissional_id == user.get('profissional_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
@@ -119,9 +126,8 @@ def listar_agendamentos():
 @jwt_required()
 def agenda_semanal():
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
         profissional_id_raw = request.args.get("profissional_id")
@@ -132,9 +138,11 @@ def agenda_semanal():
         profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
         data_inicio = validate_date(data_inicio_raw, 'data_inicio')
 
-        if usuario['tipo'] == 'admin':
-            pass
-        elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
+        if user['tipo'] == 'admin':
+            prof = ProfissionalDAO.buscar_por_id(profissional_id, filial_id=user['filial_id'])
+            if not prof:
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+        elif user['tipo'] == 'profissional' and profissional_id == user.get('profissional_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
@@ -151,9 +159,8 @@ def agenda_semanal():
 @jwt_required()
 def calendario_mes():
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
         profissional_id_raw = request.args.get("profissional_id")
@@ -166,9 +173,11 @@ def calendario_mes():
         ano = validate_int(ano_raw, 'ano', min=1900, max=2100)
         mes = validate_int(mes_raw, 'mes', min=1, max=12)
 
-        if usuario['tipo'] == 'admin':
-            pass
-        elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
+        if user['tipo'] == 'admin':
+            prof = ProfissionalDAO.buscar_por_id(profissional_id, filial_id=user['filial_id'])
+            if not prof:
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+        elif user['tipo'] == 'profissional' and profissional_id == user.get('profissional_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
@@ -185,9 +194,8 @@ def calendario_mes():
 @jwt_required()
 def calendario_completo():
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
         profissional_id_raw = request.args.get("profissional_id")
@@ -200,9 +208,11 @@ def calendario_completo():
         ano = validate_int(ano_raw, 'ano', min=1900, max=2100)
         mes = validate_int(mes_raw, 'mes', min=1, max=12)
 
-        if usuario['tipo'] == 'admin':
-            pass
-        elif usuario['tipo'] == 'profissional' and profissional_id == usuario.get('profissional_id'):
+        if user['tipo'] == 'admin':
+            prof = ProfissionalDAO.buscar_por_id(profissional_id, filial_id=user['filial_id'])
+            if not prof:
+                return jsonify({'erro': 'Profissional não encontrado'}), 404
+        elif user['tipo'] == 'profissional' and profissional_id == user.get('profissional_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403
@@ -217,6 +227,10 @@ def calendario_completo():
 
 @agendamentos_bp.route("/horarios-livres", methods=["GET"])
 def listar_horarios_livres():
+    """
+    Público (landing page). Sem auth — o profissional_id vem do dropdown
+    que já foi populado por filial. Escopado por profissional automaticamente.
+    """
     profissional_id_raw = request.args.get("profissional_id")
     data_raw = request.args.get("data")
     servico_id_raw = request.args.get("servico_id")
@@ -261,20 +275,19 @@ def listar_horarios_livres():
 @jwt_required()
 def deletar_agendamento(agendamento_id):
     try:
-        user_id = get_jwt_identity()
-        usuario = UsuarioDAO.buscar_por_id(user_id)
-        if not usuario:
+        user = get_current_user()
+        if not user:
             return jsonify({'erro': 'Usuário não encontrado'}), 404
 
-        agendamento = AgendamentoDAO.buscar_por_id(agendamento_id)
+        agendamento = AgendamentoDAO.buscar_por_id(agendamento_id, filial_id=user['filial_id'])
         if not agendamento:
             return jsonify({'erro': 'Agendamento não encontrado'}), 404
 
-        if usuario['tipo'] == 'admin':
+        if user['tipo'] == 'admin':
             pass
-        elif usuario['tipo'] == 'profissional' and agendamento['profissional_id'] == usuario.get('profissional_id'):
+        elif user['tipo'] == 'profissional' and agendamento['profissional_id'] == user.get('profissional_id'):
             pass
-        elif usuario['tipo'] == 'cliente' and agendamento['cliente_id'] == usuario.get('cliente_id'):
+        elif user['tipo'] == 'cliente' and agendamento['cliente_id'] == user.get('cliente_id'):
             pass
         else:
             return jsonify({'erro': 'Acesso negado'}), 403

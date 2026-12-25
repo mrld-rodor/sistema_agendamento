@@ -33,7 +33,7 @@ def _mock_admin(monkeypatch):
     from dao.user_dao import UsuarioDAO
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'admin', 'profissional_id': None,
-                     'cliente_id': None, 'ativo': True}
+                     'cliente_id': None, 'ativo': True, 'filial_id': 1}
     ))
 
 

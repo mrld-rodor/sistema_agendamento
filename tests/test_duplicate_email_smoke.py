@@ -114,35 +114,6 @@ def test_atualizar_profissional_email_duplicado_409(monkeypatch):
 
 # ---------- auth_routes (registros) ----------
 
-def test_registro_cliente_email_duplicado_409(monkeypatch):
-    from dao.user_dao import UsuarioDAO
-    from dao.client_dao import ClienteDAO
-    import utils.db as db_module
-
-    monkeypatch.setattr(UsuarioDAO, 'buscar_por_email', staticmethod(lambda e: None))
-    monkeypatch.setattr(ClienteDAO, 'criar', staticmethod(
-        lambda *a, **k: (_ for _ in ()).throw(_dup_email_error())
-    ))
-
-    class FakeCursor:
-        def execute(self, *a, **k): pass
-        def close(self): pass
-    class FakeConn:
-        def cursor(self, dictionary=False): return FakeCursor()
-        def commit(self): pass
-        def rollback(self): pass
-        def close(self): pass
-    monkeypatch.setattr(db_module, 'get_connection', lambda: FakeConn())
-
-    a = _make_app(auth_bp, '/auth')
-    r = a.test_client().post(
-        '/auth/registro/cliente',
-        json={'nome': 'X', 'email': 'ana@example.com', 'senha': 'pw'},
-    )
-    assert r.status_code == 409
-    assert 'email' in r.get_json()['erro'].lower()
-
-
 def test_registro_profissional_email_duplicado_409(monkeypatch):
     from dao.user_dao import UsuarioDAO
     from dao.professional_dao import ProfissionalDAO

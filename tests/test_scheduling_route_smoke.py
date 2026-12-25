@@ -77,8 +77,8 @@ def test_criar_agendamento_usa_for_update(monkeypatch, client, cliente_token):
     ))
 
     criar_calls = []
-    def fake_criar(cliente_id, profissional_id, servico_id, data_hora, conn=None):
-        criar_calls.append({'conn': conn})
+    def fake_criar(cliente_id, profissional_id, servico_id, data_hora, filial_id, conn=None):
+        criar_calls.append({'conn': conn, 'filial_id': filial_id})
         return 99
     monkeypatch.setattr(AgendamentoDAO, 'criar', staticmethod(fake_criar))
 
@@ -99,10 +99,11 @@ def test_criar_agendamento_usa_for_update(monkeypatch, client, cliente_token):
     assert ('commit',) in events
     assert len(criar_calls) == 1
     assert criar_calls[0]['conn'] is fake_conn, "DAO deveria receber a conn da transação"
+    assert criar_calls[0]['filial_id'] == 1, "DAO deveria receber filial_id do user"
 
 
 def test_criar_agendamento_profissional_inexistente_404(monkeypatch, client, cliente_token):
-    """C3: profissional inexistente retorna 404 (antes: 409 enganoso)."""
+    """C3: profissional inexistente retorna 404."""
     events = []
     fake_conn = _fake_conn_factory(events, profissional_existe=False)
 
@@ -172,5 +173,5 @@ def test_criar_agendamento_horario_indisponivel_409(monkeypatch, client, cliente
         headers={'Authorization': f'Bearer {cliente_token}'},
     )
     assert r.status_code == 409
-    assert ('commit',) in events  # db_cursor commitou (sem exceção)
+    assert ('commit',) in events
     assert 'Erro interno' not in r.get_json().get('erro', '')

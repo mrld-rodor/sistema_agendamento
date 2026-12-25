@@ -36,7 +36,7 @@ def _fake_cursor(cliente_existe=False):
                 return (1, 1)  # (id, filial_id)
             if 'FROM clientes' in self._last_sql:
                 return (5,) if cliente_existe else None
-            return None
+            return None 
         def close(self): pass
     return FakeCursor()
 
