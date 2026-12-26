@@ -33,7 +33,7 @@ def _mock_admin(monkeypatch):
     from dao.user_dao import UsuarioDAO
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'admin', 'profissional_id': None,
-                     'cliente_id': None, 'ativo': True}
+                     'cliente_id': None, 'ativo': True, 'filial_id': 1}
     ))
 
 
@@ -59,6 +59,7 @@ def test_criar_servico_valido_201(monkeypatch, client, admin_token):
     assert chamadas[0]['duracao_minutos'] == 30
     assert chamadas[0]['preco'] == 25.0
     assert chamadas[0]['ativo'] is True
+    assert chamadas[0]['filial_id'] == 1  # C1: filial_id passado ao DAO
 
 
 def test_criar_servico_nome_vazio_400(monkeypatch, client, admin_token):
@@ -165,7 +166,9 @@ def test_atualizar_servico_parcial_ok(monkeypatch, client, admin_token):
     """PUT com só um campo válido — passa."""
     _mock_admin(monkeypatch)
     from dao.service_dao import ServicoDAO
-    monkeypatch.setattr(ServicoDAO, 'atualizar', staticmethod(lambda id, d: True))
+    monkeypatch.setattr(ServicoDAO, 'atualizar', staticmethod(
+        lambda id, d, filial_id=None, **k: True
+    ))
 
     r = client.put(
         '/servicos/1',

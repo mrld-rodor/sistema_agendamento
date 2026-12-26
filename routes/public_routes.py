@@ -11,7 +11,6 @@ import logging
 from flask import Blueprint, request, jsonify, current_app
 from mysql.connector import IntegrityError
 
-from dao.client_dao import ClienteDAO
 from dao.service_dao import ServicoDAO
 from dao.scheduling_dao import AgendamentoDAO
 from services.horarios_livres_services import HorariosLivresService
@@ -132,24 +131,3 @@ def public_agendar():
     except Exception as e:
         logger.error(f"Erro em POST /public/agendar: {str(e)}")
         return jsonify({'erro': 'Erro interno no servidor'}), 500
-
-
-@public_bp.route('/filiais-ativas', methods=['GET'])
-def listar_filiais_ativas():
-    """
-    Lista filiais ativas (público, para landing page).
-    Uso futuro: landing page pode mostrar seletor se >1 filial ativa.
-    Hoje: só 1 filial ativa → landing page usa default filial 1.
-    """
-    from database.connection import get_connection
-    conn = get_connection()
-    cursor = conn.cursor(dictionary=True)
-    try:
-        cursor.execute(
-            "SELECT id, nome, slug FROM filiais WHERE ativo = 1 ORDER BY id"
-        )
-        filiais = cursor.fetchall()
-    finally:
-        cursor.close()
-        conn.close()
-    return jsonify(filiais), 200

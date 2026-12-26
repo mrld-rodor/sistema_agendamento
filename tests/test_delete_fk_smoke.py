@@ -81,7 +81,7 @@ def test_delete_profissional_com_fk_retorna_409(monkeypatch):
 def test_delete_servico_com_fk_retorna_409(monkeypatch):
     from dao.service_dao import ServicoDAO
     monkeypatch.setattr(ServicoDAO, 'deletar', staticmethod(
-        lambda id: (_ for _ in ()).throw(_integrity_fk_error())
+        lambda id, **k: (_ for _ in ()).throw(_integrity_fk_error())
     ))
 
     a = _make_app(servicos_bp, '/servicos')

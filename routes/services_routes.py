@@ -2,6 +2,7 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required
 from dao.service_dao import ServicoDAO
 from utils.decorators import admin_required
+from utils.auth_context import get_current_filial_id
 from mysql.connector import IntegrityError
 from validators import (
     ValidationError,
@@ -14,20 +15,15 @@ from validators import (
 
 servicos_bp = Blueprint("servicos", __name__)
 
-# ------------------------------------------------------------
-# Rota: POST /servicos
-# Descrição: Cria um novo serviço
-# Corpo da requisição (JSON):
-#   - nome (obrigatório)
-#   - descricao (opcional)
-#   - duracao_minutos (obrigatório)
-#   - preco (obrigatório)
-#   - ativo (opcional, padrão True)
-# ------------------------------------------------------------
+
 @servicos_bp.route("", methods=["POST"])
 @jwt_required()
 @admin_required
 def criar_servico():
+    filial_id = get_current_filial_id()
+    if not filial_id:
+        return jsonify({"erro": "Usuário sem filial associada"}), 403
+
     data = request.get_json(silent=True)
     require_json_object(data)
     validate_required(data, ['nome', 'duracao_minutos', 'preco'])
@@ -50,7 +46,8 @@ def criar_servico():
             descricao=descricao,
             duracao_minutos=duracao_minutos,
             preco=preco,
-            ativo=ativo
+            ativo=ativo,
+            filial_id=filial_id,
         )
     except Exception as e:
         return jsonify({"erro": f"Erro ao criar serviço: {str(e)}"}), 500
@@ -58,12 +55,6 @@ def criar_servico():
     return jsonify({"id": servico_id, "mensagem": "Serviço criado com sucesso"}), 201
 
 
-# ------------------------------------------------------------
-# Rota: GET /servicos
-# Descrição: Lista todos os serviços (apenas ativos por padrão)
-# Parâmetros de consulta:
-#   - incluir_inativos (opcional, se "true" mostra inativos também)
-# ------------------------------------------------------------
 @servicos_bp.route("", methods=["GET"])
 def listar_servicos():
     """
@@ -88,10 +79,6 @@ def listar_servicos():
     return jsonify(servicos), 200
 
 
-# ------------------------------------------------------------
-# Rota: GET /servicos/<int:id>
-# Descrição: Retorna os dados de um serviço específico
-# ------------------------------------------------------------
 @servicos_bp.route("/<int:id>", methods=["GET"])
 def buscar_servico(id):
     """Público. Retorna serviço da filial do deploy; 404 se de outra filial."""
@@ -107,16 +94,14 @@ def buscar_servico(id):
     return jsonify(servico), 200
 
 
-# ------------------------------------------------------------
-# Rota: PUT /servicos/<int:id>
-# Descrição: Atualiza parcialmente os dados de um serviço
-# Corpo da requisição (JSON): qualquer campo que se deseja alterar
-#   (nome, descricao, duracao_minutos, preco, ativo)
-# ------------------------------------------------------------
 @servicos_bp.route("/<int:id>", methods=["PUT"])
 @jwt_required()
 @admin_required
 def atualizar_servico(id):
+    filial_id = get_current_filial_id()
+    if not filial_id:
+        return jsonify({"erro": "Usuário sem filial associada"}), 403
+
     data = request.get_json(silent=True)
     require_json_object(data)
 
@@ -133,7 +118,7 @@ def atualizar_servico(id):
         raise ValidationError("O campo 'ativo' deve ser booleano")
 
     try:
-        sucesso = ServicoDAO.atualizar(id, data)
+        sucesso = ServicoDAO.atualizar(id, data, filial_id=filial_id)
     except Exception as e:
         return jsonify({"erro": f"Erro ao atualizar serviço: {str(e)}"}), 500
 
@@ -143,17 +128,16 @@ def atualizar_servico(id):
     return jsonify({"mensagem": "Serviço atualizado com sucesso"}), 200
 
 
-# ------------------------------------------------------------
-# Rota: DELETE /servicos/<int:id>
-# Descrição: Remove (fisicamente) um serviço
-# ATENÇÃO: Isso apaga o registro do banco. Se preferir, pode-se apenas desativar.
-# ------------------------------------------------------------
 @servicos_bp.route("/<int:id>", methods=["DELETE"])
 @jwt_required()
 @admin_required
 def deletar_servico(id):
+    filial_id = get_current_filial_id()
+    if not filial_id:
+        return jsonify({"erro": "Usuário sem filial associada"}), 403
+
     try:
-        sucesso = ServicoDAO.deletar(id)
+        sucesso = ServicoDAO.deletar(id, filial_id=filial_id)
     except IntegrityError as e:
         if e.errno == 1451:
             return jsonify({
@@ -168,5 +152,3 @@ def deletar_servico(id):
         return jsonify({"erro": "Serviço não encontrado"}), 404
 
     return jsonify({"mensagem": "Serviço deletado com sucesso"}), 200
-
-

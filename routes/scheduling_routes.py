@@ -2,15 +2,13 @@ import logging
 logger = logging.getLogger(__name__)
 from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required
-from dao.user_dao import UsuarioDAO
-from dao.worktime_dao import HorariosTrabalhoDAO
-from dao.blocked_dao import BloqueioDAO
 from dao.scheduling_dao import AgendamentoDAO
 from dao.professional_dao import ProfissionalDAO
-from services.horarios_livres_services import HorariosLivresService
 from dao.service_dao import ServicoDAO
+from dao.client_dao import ClienteDAO
+from services.horarios_livres_services import HorariosLivresService
 from utils.db import db_cursor
-from utils.auth_context import get_current_user, get_current_filial_id
+from utils.auth_context import get_current_user
 from validators import (
     ValidationError,
     require_json_object,
@@ -62,6 +60,11 @@ def criar_agendamento():
             if not cur.fetchone():
                 return jsonify({'erro': 'Profissional não encontrado'}), 404
 
+            # C3 fix: valida que cliente pertence à filial (previne cross-filial)
+            cliente = ClienteDAO.buscar_por_id(cliente_id, filial_id=filial_id)
+            if not cliente:
+                return jsonify({'erro': 'Cliente não encontrado'}), 404
+
             disponivel = HorariosLivresService.verificar_disponibilidade(
                 profissional_id=profissional_id,
                 data_hora_inicio=data_hora,
@@ -103,9 +106,7 @@ def listar_agendamentos():
         profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
         data_obj = validate_date(data_raw, 'data')
 
-        # Permissão
         if user['tipo'] == 'admin':
-            # Admin só vê profissionais da própria filial
             prof = ProfissionalDAO.buscar_por_id(profissional_id, filial_id=user['filial_id'])
             if not prof:
                 return jsonify({'erro': 'Profissional não encontrado'}), 404
@@ -228,9 +229,7 @@ def calendario_completo():
 @agendamentos_bp.route("/horarios-livres", methods=["GET"])
 def listar_horarios_livres():
     """
-    Público. Valida que o profissional pertence à filial do deploy
-    (previne vazamento lateral — descobrir ID de profissional de outra
-    filial não dá acesso aos horários dele).
+    Público. Valida que o profissional pertence à filial do deploy.
     """
     filial_id = current_app.config['FILIAL_ID']
 
@@ -245,7 +244,6 @@ def listar_horarios_livres():
     profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
     data = validate_date(data_raw, 'data')
 
-    # Valida que profissional pertence à filial do deploy
     prof = ProfissionalDAO.buscar_por_id(profissional_id, filial_id=filial_id)
     if not prof:
         return jsonify({"erro": "Profissional não encontrado"}), 404

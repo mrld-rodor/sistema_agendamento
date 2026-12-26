@@ -52,18 +52,11 @@ def _fake_conn_factory(events, profissional_existe=True):
     return FakeConn()
 
 
-def test_criar_agendamento_usa_for_update(monkeypatch, client, cliente_token):
-    """C3: FOR UPDATE no profissional antes do INSERT; DAO recebe conn=conn."""
-    events = []
-    fake_conn = _fake_conn_factory(events)
-
-    import utils.db as db_module
-    monkeypatch.setattr(db_module, 'get_connection', lambda: fake_conn)
-
+def _mock_common(monkeypatch):
+    """Mocks comuns a todos os testes: user cliente, serviço, cliente (C3)."""
     from dao.user_dao import UsuarioDAO
     from dao.service_dao import ServicoDAO
-    from dao.scheduling_dao import AgendamentoDAO
-    from services.horarios_livres_services import HorariosLivresService
+    from dao.client_dao import ClienteDAO
 
     monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
         lambda uid: {'id': 1, 'tipo': 'cliente', 'cliente_id': 10,
@@ -72,6 +65,24 @@ def test_criar_agendamento_usa_for_update(monkeypatch, client, cliente_token):
     monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(
         lambda sid, filial_id=None: {'id': 1, 'duracao_minutos': 30}
     ))
+    # C3: route valida cliente contra filial via ClienteDAO.buscar_por_id
+    monkeypatch.setattr(ClienteDAO, 'buscar_por_id', staticmethod(
+        lambda cid, filial_id=None: {'id': cid, 'filial_id': filial_id}
+    ))
+
+
+def test_criar_agendamento_usa_for_update(monkeypatch, client, cliente_token):
+    """C3: FOR UPDATE no profissional antes do INSERT; DAO recebe conn=conn."""
+    events = []
+    fake_conn = _fake_conn_factory(events)
+
+    import utils.db as db_module
+    monkeypatch.setattr(db_module, 'get_connection', lambda: fake_conn)
+    _mock_common(monkeypatch)
+
+    from dao.scheduling_dao import AgendamentoDAO
+    from services.horarios_livres_services import HorariosLivresService
+
     monkeypatch.setattr(HorariosLivresService, 'verificar_disponibilidade', staticmethod(
         lambda **kw: True
     ))
@@ -98,8 +109,8 @@ def test_criar_agendamento_usa_for_update(monkeypatch, client, cliente_token):
     assert any('FOR UPDATE' in s for s in sqls), f"FOR UPDATE não executado: {sqls}"
     assert ('commit',) in events
     assert len(criar_calls) == 1
-    assert criar_calls[0]['conn'] is fake_conn, "DAO deveria receber a conn da transação"
-    assert criar_calls[0]['filial_id'] == 1, "DAO deveria receber filial_id do user"
+    assert criar_calls[0]['conn'] is fake_conn
+    assert criar_calls[0]['filial_id'] == 1
 
 
 def test_criar_agendamento_profissional_inexistente_404(monkeypatch, client, cliente_token):
@@ -109,17 +120,7 @@ def test_criar_agendamento_profissional_inexistente_404(monkeypatch, client, cli
 
     import utils.db as db_module
     monkeypatch.setattr(db_module, 'get_connection', lambda: fake_conn)
-
-    from dao.user_dao import UsuarioDAO
-    from dao.service_dao import ServicoDAO
-
-    monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
-        lambda uid: {'id': 1, 'tipo': 'cliente', 'cliente_id': 10,
-                     'profissional_id': None, 'ativo': True, 'filial_id': 1}
-    ))
-    monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(
-        lambda sid, filial_id=None: {'id': 1, 'duracao_minutos': 30}
-    ))
+    _mock_common(monkeypatch)
 
     r = client.post(
         '/agendamentos',
@@ -142,19 +143,11 @@ def test_criar_agendamento_horario_indisponivel_409(monkeypatch, client, cliente
 
     import utils.db as db_module
     monkeypatch.setattr(db_module, 'get_connection', lambda: fake_conn)
+    _mock_common(monkeypatch)
 
-    from dao.user_dao import UsuarioDAO
-    from dao.service_dao import ServicoDAO
     from dao.scheduling_dao import AgendamentoDAO
     from services.horarios_livres_services import HorariosLivresService
 
-    monkeypatch.setattr(UsuarioDAO, 'buscar_por_id', staticmethod(
-        lambda uid: {'id': 1, 'tipo': 'cliente', 'cliente_id': 10,
-                     'profissional_id': None, 'ativo': True, 'filial_id': 1}
-    ))
-    monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(
-        lambda sid, filial_id=None: {'id': 1, 'duracao_minutos': 30}
-    ))
     monkeypatch.setattr(HorariosLivresService, 'verificar_disponibilidade', staticmethod(
         lambda **kw: False
     ))
