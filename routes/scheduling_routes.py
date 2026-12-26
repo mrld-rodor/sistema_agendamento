@@ -1,6 +1,6 @@
 import logging
 logger = logging.getLogger(__name__)
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required
 from dao.user_dao import UsuarioDAO
 from dao.worktime_dao import HorariosTrabalhoDAO
@@ -228,9 +228,12 @@ def calendario_completo():
 @agendamentos_bp.route("/horarios-livres", methods=["GET"])
 def listar_horarios_livres():
     """
-    Público (landing page). Sem auth — o profissional_id vem do dropdown
-    que já foi populado por filial. Escopado por profissional automaticamente.
+    Público. Valida que o profissional pertence à filial do deploy
+    (previne vazamento lateral — descobrir ID de profissional de outra
+    filial não dá acesso aos horários dele).
     """
+    filial_id = current_app.config['FILIAL_ID']
+
     profissional_id_raw = request.args.get("profissional_id")
     data_raw = request.args.get("data")
     servico_id_raw = request.args.get("servico_id")
@@ -242,10 +245,15 @@ def listar_horarios_livres():
     profissional_id = validate_int(profissional_id_raw, 'profissional_id', min=1)
     data = validate_date(data_raw, 'data')
 
+    # Valida que profissional pertence à filial do deploy
+    prof = ProfissionalDAO.buscar_por_id(profissional_id, filial_id=filial_id)
+    if not prof:
+        return jsonify({"erro": "Profissional não encontrado"}), 404
+
     duracao_necessaria = None
     if servico_id_raw:
         servico_id = validate_int(servico_id_raw, 'servico_id', min=1)
-        servico = ServicoDAO.buscar_por_id(servico_id)
+        servico = ServicoDAO.buscar_por_id(servico_id, filial_id=filial_id)
         if not servico:
             return jsonify({"erro": "Serviço não encontrado"}), 404
         duracao_necessaria = servico["duracao_minutos"]

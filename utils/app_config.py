@@ -50,3 +50,36 @@ def get_jwt_access_token_expires() -> timedelta:
             f"JWT_ACCESS_TOKEN_EXPIRES_MINUTES deve ser > 0, recebido: {minutes}"
         )
     return timedelta(minutes=minutes)
+
+
+def get_filial_id() -> int:
+    """
+    Retorna FILIAL_ID (identidade do deploy).
+
+    Em produção (FLASK_ENV=production): OBRIGATÓRIA — fail-fast.
+    Em dev: default 1 (facilita testes locais).
+
+    Cada deploy do sistema é dedicado a UMA filial. O FILIAL_ID
+    identifica essa filial. Backend usa para filtrar todas as queries
+    (public + auth).
+    """
+    raw = os.getenv('FILIAL_ID')
+    if not raw:
+        if is_production():
+            raise ConfigError(
+                "FILIAL_ID é obrigatória em produção (FLASK_ENV=production). "
+                "Defina a variável de ambiente antes de subir."
+            )
+        return 1  # dev fallback
+
+    try:
+        fid = int(raw)
+    except ValueError:
+        raise ConfigError(f"FILIAL_ID deve ser inteiro, recebido: {raw!r}")
+
+    if fid < 1:
+        raise ConfigError(f"FILIAL_ID deve ser >= 1, recebido: {fid}")
+
+    return fid
+
+

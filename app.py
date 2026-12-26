@@ -14,6 +14,7 @@ from routes.public_routes import public_bp
 from utils.app_config import (
     get_jwt_secret,
     get_jwt_access_token_expires,
+    get_filial_id,
     is_debug,
 )
 from utils.error_handlers import (
@@ -28,6 +29,7 @@ app.json.ensure_ascii = False
 app.config['JWT_SECRET_KEY'] = get_jwt_secret()
 app.config['JWT_ACCESS_TOKEN_EXPIRES'] = get_jwt_access_token_expires()
 jwt = JWTManager(app)
+app.config['FILIAL_ID'] = get_filial_id()
 
 register_error_handlers(app)
 register_jwt_handlers(jwt)

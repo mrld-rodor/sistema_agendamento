@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required
 from dao.service_dao import ServicoDAO
 from utils.decorators import admin_required
@@ -66,11 +66,22 @@ def criar_servico():
 # ------------------------------------------------------------
 @servicos_bp.route("", methods=["GET"])
 def listar_servicos():
+    """
+    Público (landing page). Usa FILIAL_ID do deploy (app.config).
+    Se ?filial_id for passado, valida contra o config (mismatch → 400).
+    """
     incluir_inativos = request.args.get("incluir_inativos", "false").lower() == "true"
     apenas_ativos = not incluir_inativos
 
+    filial_id = current_app.config['FILIAL_ID']
+    filial_id_raw = request.args.get("filial_id")
+    if filial_id_raw:
+        passed = validate_int(filial_id_raw, 'filial_id', min=1)
+        if passed != filial_id:
+            return jsonify({"erro": "filial_id não corresponde a esta instância"}), 400
+
     try:
-        servicos = ServicoDAO.listar(apenas_ativos=apenas_ativos)
+        servicos = ServicoDAO.listar(apenas_ativos=apenas_ativos, filial_id=filial_id)
     except Exception as e:
         return jsonify({"erro": f"Erro ao listar serviços: {str(e)}"}), 500
 
@@ -83,8 +94,10 @@ def listar_servicos():
 # ------------------------------------------------------------
 @servicos_bp.route("/<int:id>", methods=["GET"])
 def buscar_servico(id):
+    """Público. Retorna serviço da filial do deploy; 404 se de outra filial."""
+    filial_id = current_app.config['FILIAL_ID']
     try:
-        servico = ServicoDAO.buscar_por_id(id)
+        servico = ServicoDAO.buscar_por_id(id, filial_id=filial_id)
     except Exception as e:
         return jsonify({"erro": f"Erro ao buscar serviço: {str(e)}"}), 500
 

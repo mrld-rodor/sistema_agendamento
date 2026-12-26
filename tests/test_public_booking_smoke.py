@@ -11,6 +11,7 @@ from utils.error_handlers import register_error_handlers
 def app():
     a = Flask(__name__)
     a.config['TESTING'] = True
+    a.config['FILIAL_ID'] = 1
     a.register_blueprint(public_bp, url_prefix='/public')
     register_error_handlers(a)
     return a
@@ -33,10 +34,10 @@ def _fake_cursor(cliente_existe=False):
                 self.lastrowid = 100
         def fetchone(self):
             if 'FROM profissionais' in self._last_sql:
-                return (1, 1)  # (id, filial_id)
+                return (1, 1)  # (id, filial_id) — precisa bater com app.config['FILIAL_ID']
             if 'FROM clientes' in self._last_sql:
                 return (5,) if cliente_existe else None
-            return None 
+            return None
         def close(self): pass
     return FakeCursor()
 
@@ -64,7 +65,7 @@ def _patch_service_and_disponibilidade(monkeypatch, disponivel=True):
     from services.horarios_livres_services import HorariosLivresService
 
     monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(
-        lambda sid: {'id': sid, 'duracao_minutos': 30, 'nome': 'Corte', 'preco': 20.0, 'ativo': 1}
+        lambda sid, filial_id=None: {'id': sid, 'duracao_minutos': 30, 'nome': 'Corte', 'preco': 20.0, 'ativo': 1}
     ))
     monkeypatch.setattr(HorariosLivresService, 'verificar_disponibilidade', staticmethod(
         lambda **kw: disponivel
@@ -114,7 +115,7 @@ def test_public_booking_data_hora_invalida(client):
 
 def test_public_booking_servico_inexistente(monkeypatch, client):
     from dao.service_dao import ServicoDAO
-    monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(lambda sid: None))
+    monkeypatch.setattr(ServicoDAO, 'buscar_por_id', staticmethod(lambda sid, filial_id=None: None))
 
     r = client.post('/public/agendar', json={
         'nome': 'X', 'email': 'a@b.com', 'telefone': '123',

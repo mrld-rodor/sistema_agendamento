@@ -12,6 +12,7 @@ def app():
     a = Flask(__name__)
     a.config['TESTING'] = True
     a.config['JWT_SECRET_KEY'] = 'test-secret-key-for-tests-only-32bytes-minimum'
+    a.config['FILIAL_ID'] = 1
     JWTManager(a)
     a.register_blueprint(agendamentos_bp, url_prefix='/agendamentos')
     register_error_handlers(a)

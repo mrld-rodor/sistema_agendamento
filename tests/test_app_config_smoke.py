@@ -68,3 +68,31 @@ def test_jwt_expires_zero_invalido(monkeypatch):
     monkeypatch.setenv('JWT_ACCESS_TOKEN_EXPIRES_MINUTES', '0')
     with pytest.raises(ConfigError):
         get_jwt_access_token_expires()
+
+
+def test_get_filial_id_from_env(monkeypatch):
+    from utils.app_config import get_filial_id
+    monkeypatch.setenv('FILIAL_ID', '5')
+    assert get_filial_id() == 5
+
+
+def test_get_filial_id_dev_fallback(monkeypatch):
+    from utils.app_config import get_filial_id
+    monkeypatch.delenv('FILIAL_ID', raising=False)
+    monkeypatch.delenv('FLASK_ENV', raising=False)
+    assert get_filial_id() == 1
+
+
+def test_get_filial_id_production_fail_fast(monkeypatch):
+    from utils.app_config import get_filial_id
+    monkeypatch.setenv('FLASK_ENV', 'production')
+    monkeypatch.delenv('FILIAL_ID', raising=False)
+    with pytest.raises(Exception, match="FILIAL_ID"):
+        get_filial_id()
+
+
+def test_get_filial_id_invalido(monkeypatch):
+    from utils.app_config import get_filial_id
+    monkeypatch.setenv('FILIAL_ID', 'abc')
+    with pytest.raises(Exception, match="FILIAL_ID"):
+        get_filial_id() 

@@ -1,4 +1,4 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import create_access_token, jwt_required, get_jwt_identity
 from utils.decorators import admin_required
 from dao.user_dao import UsuarioDAO
@@ -24,6 +24,9 @@ def login():
 
     if not usuario['ativo']:
         return jsonify({'erro': 'Usuário inativo'}), 403
+
+    if usuario['filial_id'] != current_app.config['FILIAL_ID']:
+        return jsonify({'erro': 'Usuário não pertence a esta instância'}), 403
 
     # Criar token com identidade = id do usuário
     access_token = create_access_token(identity=str(usuario['id']))

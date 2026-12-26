@@ -16,6 +16,7 @@ def app_enabled(monkeypatch):
 
     a = Flask(__name__)
     a.config['TESTING'] = True
+    a.config['FILIAL_ID'] = 1
     a.config['JWT_SECRET_KEY'] = 'test-secret-key-for-tests-only-32bytes-minimum'
     JWTManager(a)
     a.register_blueprint(auth_bp, url_prefix='/auth')

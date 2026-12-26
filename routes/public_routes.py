@@ -8,7 +8,7 @@ POST /public/agendar: cliente anônimo agenda serviço.
   - Rate limit: 10/hora por IP
 """
 import logging
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from mysql.connector import IntegrityError
 
 from dao.client_dao import ClienteDAO
@@ -52,7 +52,9 @@ def public_agendar():
         servico_id = validate_int(data['servico_id'], 'servico_id', min=1)
         data_hora = validate_datetime(data['data_hora'], 'data_hora')
 
-        servico = ServicoDAO.buscar_por_id(servico_id)
+        filial_id = current_app.config['FILIAL_ID']
+
+        servico = ServicoDAO.buscar_por_id(servico_id, filial_id=filial_id)
         if not servico:
             return jsonify({'erro': 'Serviço não encontrado'}), 404
 
@@ -67,6 +69,8 @@ def public_agendar():
                 if not prof_row:
                     return jsonify({'erro': 'Profissional não encontrado'}), 404
                 prof_id, prof_filial_id = prof_row
+                if prof_filial_id != filial_id:
+                    return jsonify({'erro': 'Profissional não encontrado'}), 404
 
                 # 2. Verifica disponibilidade
                 disponivel = HorariosLivresService.verificar_disponibilidade(

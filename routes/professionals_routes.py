@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required
 from mysql.connector import IntegrityError
 from dao.blocked_dao import BloqueioDAO
@@ -69,21 +69,18 @@ def criar_profissional():
 @profissionais_bp.route("", methods=["GET"])
 def listar_profissionais():
     """
-    Público (landing page). Aceita filial_id como query param.
-    Default: filial 1 (assume implantação atual de 1 filial).
+    Público. Usa FILIAL_ID do deploy.
+    Se ?filial_id passado, valida contra o config (mismatch → 400).
     """
     incluir_inativos = request.args.get("incluir_inativos", "false").lower() == "true"
     apenas_ativos = not incluir_inativos
 
-    # Filtro por filial: query param, default 1
+    filial_id = current_app.config['FILIAL_ID']
     filial_id_raw = request.args.get("filial_id")
     if filial_id_raw:
-        try:
-            filial_id = validate_int(filial_id_raw, 'filial_id', min=1)
-        except ValidationError:
-            raise
-    else:
-        filial_id = 1
+        passed = validate_int(filial_id_raw, 'filial_id', min=1)
+        if passed != filial_id:
+            return jsonify({"erro": "filial_id não corresponde a esta instância"}), 400
 
     try:
         profissionais = ProfissionalDAO.listar(apenas_ativos=apenas_ativos, filial_id=filial_id)
@@ -95,9 +92,10 @@ def listar_profissionais():
 
 @profissionais_bp.route("/<int:id>", methods=["GET"])
 def buscar_profissional(id):
-    """Público. Retorna profissional por id (sem filtro de filial — id é único)."""
+    """Público. Retorna profissional da filial do deploy; 404 se de outra filial."""
+    filial_id = current_app.config['FILIAL_ID']
     try:
-        profissional = ProfissionalDAO.buscar_por_id(id)
+        profissional = ProfissionalDAO.buscar_por_id(id, filial_id=filial_id)
     except Exception as e:
         return jsonify({"erro": f"Erro ao buscar profissional: {str(e)}"}), 500
 
